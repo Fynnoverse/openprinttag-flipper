@@ -1,4 +1,177 @@
-# OpenPrintTag für Prusa Connect (lokal)
+# OpenPrintTag for Prusa Connect (local)
+
+[English](#english) · [Deutsch](#deutsch)
+
+---
+
+## English
+
+An extension (module) for self-hosted **Prusa Connect** (v0.1.0-beta.3 or later). It reads, edits and
+writes OpenPrintTag NFC tags with a **Flipper Zero** attached to the Connect server – over **USB** or
+**Bluetooth**, for example on a Raspberry Pi 5.
+
+- **OpenPrintTag** page in the Connect sidebar: connect the Flipper, read a tag, edit every field,
+  write it back, load `.bin` / Flipper `.nfc`, export `.bin`.
+- Works with Prusa's **Materials** module (if installed):
+  - **add** a read tag **as a spool** (material from the catalogue – or a new custom material –, weights,
+    remaining weight),
+  - **link** a tag to an existing spool and copy the **remaining weight** to it,
+  - **fill the editor from a spool** and write the result to a new tag.
+- The Flipper runs the app `openprinttag.fap` in PC mode; the extension starts it automatically.
+- The page follows Connect's language: English (default) or German.
+
+### Requirements
+
+1. Flipper Zero with Momentum firmware and the app at `/ext/apps/NFC/openprinttag.fap`
+   (in the `openprinttag` folder: `ufbt launch`, or copy it with qFlipper).
+2. Prusa Connect running **directly** on the Pi (release binary or service). Docker: see below.
+
+### Installing on the Pi
+
+Copy the release folder (`release/`, made by `./build.sh` or `make release`) to the Pi, then run there:
+
+```sh
+prusa-connect module add github.com/fynnoverse/openprinttag-connect@0.1.2 -from ./release -approve
+```
+
+`-approve` enables the module and grants its data directory (it holds `links.json` with the tag↔spool
+links). Restart Connect or reload the page; **OpenPrintTag** appears in the sidebar. Every new version
+installs the same way.
+
+#### When Connect runs as a systemd service
+
+Prusa's service (`prusa-connect.service`) runs as user `prusa-connect` and may block all devices with
+`PrivateDevices=true` – the Flipper on USB would be invisible. Allow it once:
+
+```sh
+sudo systemctl edit prusa-connect
+```
+
+and enter (leave out the `PrivateDevices`/`DeviceAllow` lines if your unit has no `PrivateDevices=true`):
+
+```ini
+[Service]
+PrivateDevices=false
+DeviceAllow=char-ttyACM rw
+SupplementaryGroups=dialout bluetooth
+```
+
+Then install as the service user, from the service's working directory (`/var/lib/prusa-connect`); add
+`-config <file>` if the service starts with one:
+
+```sh
+sudo cp -r release /tmp/openprinttag-release
+sudo chown -R prusa-connect: /tmp/openprinttag-release
+cd /var/lib/prusa-connect
+sudo -u prusa-connect ./bin/prusa-connect module add github.com/fynnoverse/openprinttag-connect@0.1.2 -from /tmp/openprinttag-release -approve
+sudo systemctl restart prusa-connect
+```
+
+#### USB
+
+The user Connect runs as needs access to the serial port (usually `/dev/ttyACM0`):
+
+```sh
+sudo usermod -aG dialout <connect-user>   # then restart the service
+```
+
+#### Bluetooth (BlueZ)
+
+The Flipper pairs with a PIN. On Linux this works right in the extension: Bluetooth → Scan → choose the
+Flipper → **Pair** → type the PIN the Flipper shows. The Connect user needs the group `bluetooth`.
+Alternatively, once on the Pi:
+
+```sh
+bluetoothctl
+  power on
+  scan on            # wait until the Flipper shows up (its name)
+  pair <ADDRESS>     # type the PIN the Flipper shows
+  trust <ADDRESS>
+  disconnect <ADDRESS>
+  quit
+```
+
+Bluetooth must be on on the Flipper, and it must not be connected to a phone. Then in Connect:
+OpenPrintTag → Bluetooth → Scan → choose the Flipper → Connect.
+
+#### Connecting automatically
+
+In Connect's instance configuration:
+
+```yaml
+resources:
+  sink:
+    openprinttag:
+      config:
+        autoconnect: usb:/dev/ttyACM0      # or ble:80:E1:26:xx:xx:xx
+```
+
+### Docker
+
+- **USB:** `--device /dev/ttyACM0` (Compose: `devices: ["/dev/ttyACM0:/dev/ttyACM0"]`) and
+  `group_add: [dialout]` or the GID of the device's group.
+- **Bluetooth:** the container talks to the host's BlueZ over D-Bus. Mount the socket:
+  `-v /run/dbus/system_bus_socket:/run/dbus/system_bus_socket` (Compose: under `volumes`).
+  Depending on the host's D-Bus policy, the container user (UID 10001) must be allowed to use BlueZ.
+  Untested.
+
+### Building
+
+Needs Go ≥ 1.26.11, Node ≥ 22.12 and a checkout of Prusa Connect (tag `v0.1.0-beta.3`) in `.core/`,
+because the SDK and the UI library are not published yet:
+
+```sh
+make core       # clones .core/ and builds its packages
+make check      # Go vet and tests, UI types and build
+make release    # release/ with binaries for linux_arm64, linux_amd64, windows_amd64
+```
+
+Without `make`: clone `.core` as in the `Makefile`, then run `./build.sh`.
+
+### Layout
+
+| Part | Contents |
+| --- | --- |
+| `main.go`, `routes.go`, `device.go`, `faults.go` | process: wire protocol, routes, background jobs, links |
+| `internal/flipper` | Flipper RPC over USB (serial) and Bluetooth LE, BlueZ pairing |
+| `internal/opt` | OpenPrintTag codec (port of Prusa's reference, tested byte for byte) |
+| `ui/` | the page (Svelte 5, Prusa UI library), texts in English and German |
+| `module.yaml`, `openapi.json` | manifest and route description |
+
+Note: Materials spools a printer read from a tag carry the tag's `instance_uuid`. Spools added by hand get
+their own UUID, so this extension keeps the tag → spool mapping itself (`links.json`) and never writes a
+spool UUID to a tag as `instance_uuid`.
+
+### Moving from a pre-release
+
+Pre-releases were called `github.com/openprinttag-flipper/openprinttag-connect`. The extension is now
+`github.com/fynnoverse/openprinttag-connect`, which Connect treats as another module with the same instance
+name. Remove the old one first (in `/var/lib/prusa-connect`):
+
+```sh
+sudo -u prusa-connect ./bin/prusa-connect module remove sink:openprinttag
+```
+
+The tag↔spool links of the pre-release are not carried over.
+
+### Publishing to the Plugin Marketplace
+
+Releases are published only through GitHub Actions (`.github/workflows/release.yml` in the repository):
+Prusa's builder builds the extension from source, signs it and uploads it. One-time setup:
+
+1. Repository `Fynnoverse/openprinttag-flipper` must be **public**.
+2. Repository settings → Environments → create `release`, allow only tags `v*` (ideally with required
+   reviewers). Store the secret `PRUSA_CONNECT_EXTENSION_SIGNING_KEY` there with the contents of
+   `private_key.pem` (its public key is registered in the marketplace under *Signing keys*).
+3. Marketplace → *Trusted publishing*: extension id `com.github.aux.fynnoverse.openprinttag-connect`,
+   repository `Fynnoverse/openprinttag-flipper`, workflow `release.yml`, environment `release`.
+
+New version: raise `version` in `module.yaml`, add to `CHANGELOG.md`, commit, and publish a GitHub release
+tagged `v<version>` (a pre-release goes to the beta channel).
+
+---
+
+## Deutsch
 
 Eine Erweiterung (Modul) für den selbst gehosteten **Prusa Connect** (ab v0.1.0-beta.3). Sie liest,
 bearbeitet und schreibt OpenPrintTag-NFC-Tags mit einem **Flipper Zero**, der am Connect-Server
@@ -7,21 +180,22 @@ hängt – per **USB** oder **Bluetooth**, zum Beispiel an einem Raspberry Pi 5.
 - Seite **OpenPrintTag** in der Connect-Seitenleiste: Flipper verbinden, Tag lesen, alle Felder
   bearbeiten, auf den Tag schreiben, `.bin`/Flipper-`.nfc` laden, `.bin` exportieren.
 - Zusammenarbeit mit dem Prusa-Modul **Materials** (falls installiert):
-  - gelesenen Tag **als Spule anlegen** (Material aus dem Katalog, Gewichte, Restgewicht),
+  - gelesenen Tag **als Spule anlegen** (Material aus dem Katalog – oder als neues eigenes Material –,
+    Gewichte, Restgewicht),
   - Tag mit einer vorhandenen Spule **verknüpfen** und das **Restgewicht** dorthin übertragen,
   - den Editor **aus einer Spule füllen** und das Ergebnis auf einen neuen Tag schreiben.
 - Auf dem Flipper läuft dazu die App `openprinttag.fap` im PC-Modus; sie wird automatisch gestartet.
+- Die Seite folgt der Sprache von Connect: Englisch (Standard) oder Deutsch.
 
-## Voraussetzungen
+### Voraussetzungen
 
 1. Flipper Zero mit Momentum-Firmware und der App unter `/ext/apps/NFC/openprinttag.fap`
    (aus dem Ordner `openprinttag`: `ufbt launch`, oder per qFlipper kopieren).
-2. Prusa Connect läuft **direkt** auf dem Pi (Release-Binary oder Dienst).
-   Docker siehe unten.
+2. Prusa Connect läuft **direkt** auf dem Pi (Release-Binary oder Dienst). Docker siehe unten.
 
-## Installation auf dem Pi
+### Installation auf dem Pi
 
-Release-Ordner (`release/`, entsteht mit `./build.sh`) auf den Pi kopieren, dann dort:
+Release-Ordner (`release/`, entsteht mit `./build.sh` oder `make release`) auf den Pi kopieren, dann dort:
 
 ```sh
 prusa-connect module add github.com/fynnoverse/openprinttag-connect@0.1.2 -from ./release -approve
@@ -31,16 +205,17 @@ prusa-connect module add github.com/fynnoverse/openprinttag-connect@0.1.2 -from 
 mit den Tag↔Spule-Verknüpfungen). Danach Connect neu starten bzw. die Seite neu laden;
 **OpenPrintTag** erscheint in der Seitenleiste. Jede neue Version wird genauso installiert.
 
-### Wenn Connect als systemd-Dienst läuft
+#### Wenn Connect als systemd-Dienst läuft
 
-Prusas Dienst (`prusa-connect.service`) läuft als Benutzer `prusa-connect` und sperrt mit
-`PrivateDevices=true` alle Geräte – der Flipper an USB wäre unsichtbar. Einmal freigeben:
+Prusas Dienst (`prusa-connect.service`) läuft als Benutzer `prusa-connect` und kann mit
+`PrivateDevices=true` alle Geräte sperren – der Flipper an USB wäre unsichtbar. Einmal freigeben:
 
 ```sh
 sudo systemctl edit prusa-connect
 ```
 
-und eintragen:
+und eintragen (die Zeilen `PrivateDevices`/`DeviceAllow` weglassen, wenn dein Dienst kein
+`PrivateDevices=true` hat):
 
 ```ini
 [Service]
@@ -49,25 +224,26 @@ DeviceAllow=char-ttyACM rw
 SupplementaryGroups=dialout bluetooth
 ```
 
-Installiert wird dann als Dienst-Benutzer mit der Dienst-Konfiguration:
+Installiert wird dann als Dienst-Benutzer aus dem Arbeitsordner des Dienstes (`/var/lib/prusa-connect`);
+startet der Dienst mit `-config <Datei>`, diese Option ergänzen:
 
 ```sh
 sudo cp -r release /tmp/openprinttag-release
 sudo chown -R prusa-connect: /tmp/openprinttag-release
-sudo -u prusa-connect /var/lib/prusa-connect/bin/prusa-connect module add   github.com/fynnoverse/openprinttag-connect@0.1.2   -config /etc/prusa-connect/config.yaml -from /tmp/openprinttag-release -approve
+cd /var/lib/prusa-connect
+sudo -u prusa-connect ./bin/prusa-connect module add github.com/fynnoverse/openprinttag-connect@0.1.2 -from /tmp/openprinttag-release -approve
 sudo systemctl restart prusa-connect
 ```
 
-### USB
+#### USB
 
-Der Benutzer, unter dem Connect läuft, braucht Zugriff auf den seriellen Port (meist
-`/dev/ttyACM0`):
+Der Benutzer, unter dem Connect läuft, braucht Zugriff auf den seriellen Port (meist `/dev/ttyACM0`):
 
 ```sh
 sudo usermod -aG dialout <connect-benutzer>   # danach Dienst neu starten
 ```
 
-### Bluetooth (BlueZ)
+#### Bluetooth (BlueZ)
 
 Der Flipper koppelt per PIN-Eingabe. Auf Linux geht das direkt in der Erweiterung: Bluetooth →
 Suchen → Flipper wählen → **Koppeln** → die PIN eingeben, die der Flipper zeigt. Der Connect-Benutzer
@@ -85,10 +261,8 @@ bluetoothctl
 
 Bluetooth am Flipper muss an sein, und er darf nicht gerade mit dem Handy verbunden sein.
 Danach in Connect: OpenPrintTag → Bluetooth → Suchen → Flipper wählen → Verbinden.
-Der Connect-Benutzer braucht Zugriff auf BlueZ über D-Bus (Standard für normale Benutzer;
-bei Diensten ggf. Gruppe `bluetooth`).
 
-### Automatisch verbinden
+#### Automatisch verbinden
 
 In der Instanz-Konfiguration von Connect:
 
@@ -100,37 +274,36 @@ resources:
         autoconnect: usb:/dev/ttyACM0      # oder ble:80:E1:26:xx:xx:xx
 ```
 
-## Docker
+### Docker
 
 - **USB:** `--device /dev/ttyACM0` (Compose: `devices: ["/dev/ttyACM0:/dev/ttyACM0"]`) und
   `group_add: [dialout]` bzw. die GID der Gruppe des Geräts.
 - **Bluetooth:** Der Container spricht BlueZ des Hosts über D-Bus an. Den Socket einbinden:
   `-v /run/dbus/system_bus_socket:/run/dbus/system_bus_socket` (Compose: unter `volumes`).
   Je nach D-Bus-Richtlinie des Hosts muss der Container-Benutzer (UID 10001) BlueZ nutzen dürfen.
-  Gekoppelt wird auf dem Host mit `bluetoothctl` wie oben. Ungetestet.
+  Ungetestet.
 
-## Selbst bauen
+### Selbst bauen
 
 Benötigt Go ≥ 1.26.11, Node ≥ 22.12 und einen Checkout von Prusa Connect (Tag `v0.1.0-beta.3`)
 unter `.core/`, weil SDK und UI-Bibliothek noch nicht veröffentlicht sind:
 
 ```sh
-git clone --depth 1 --branch v0.1.0-beta.3 https://github.com/prusa3d/prusa-connect.git .core
-(cd .core/packages/svelte && npx pnpm@11.3.0 install --frozen-lockfile && npx pnpm@11.3.0 run build)
-(cd .core/packages/typescript && npx pnpm@11.3.0 install --frozen-lockfile && npx pnpm@11.3.0 run build)
-./build.sh
+make core       # klont .core/ und baut dessen Pakete
+make check      # Go vet und Tests, UI-Typen und Build
+make release    # release/ mit Binaries für linux_arm64, linux_amd64, windows_amd64
 ```
 
-Das Ergebnis liegt in `release/` (Binaries für `linux_arm64`, `linux_amd64`, `windows_amd64`).
+Ohne `make`: `.core` wie im `Makefile` klonen, dann `./build.sh`.
 
-## Aufbau
+### Aufbau
 
 | Teil | Inhalt |
 | --- | --- |
 | `main.go`, `routes.go`, `device.go`, `faults.go` | Prozess: Wire-Protokoll, Routen, Hintergrund-Jobs, Verknüpfungen |
-| `internal/flipper` | Flipper-RPC über USB (seriell) und Bluetooth LE |
+| `internal/flipper` | Flipper-RPC über USB (seriell) und Bluetooth LE, Koppeln über BlueZ |
 | `internal/opt` | OpenPrintTag-Codec (Port der Prusa-Referenz, byte-genau getestet) |
-| `ui/` | Seite (Svelte 5, Prusa-UI-Bibliothek), Texte Deutsch/Englisch |
+| `ui/` | Seite (Svelte 5, Prusa-UI-Bibliothek), Texte Englisch und Deutsch |
 | `module.yaml`, `openapi.json` | Manifest und Routenbeschreibung |
 
 Hinweis: Materials-Spulen, die ein Drucker selbst von einem Tag gelesen hat, tragen die
@@ -138,7 +311,7 @@ Hinweis: Materials-Spulen, die ein Drucker selbst von einem Tag gelesen hat, tra
 diese Erweiterung die Zuordnung Tag → Spule selbst (`links.json`) und schreibt nie eine
 Spulen-UUID als `instance_uuid` auf einen Tag.
 
-## Umzug von einer Vorabversion
+### Umzug von einer Vorabversion
 
 Vorabversionen hießen `github.com/openprinttag-flipper/openprinttag-connect`. Die Erweiterung heißt jetzt
 `github.com/fynnoverse/openprinttag-connect` und ist für Connect ein anderes Modul mit demselben
@@ -150,12 +323,12 @@ sudo -u prusa-connect ./bin/prusa-connect module remove sink:openprinttag
 
 Die Tag↔Spule-Verknüpfungen der Vorabversion werden dabei nicht übernommen.
 
-## Veröffentlichen im Plugin Marketplace
+### Veröffentlichen im Plugin Marketplace
 
 Veröffentlicht wird nur über GitHub Actions (`.github/workflows/release.yml` im Repository): Prusas Builder
 baut die Erweiterung aus dem Quellcode, signiert sie und lädt sie hoch. Einmalig einrichten:
 
-1. Repository `Fynnoverse/openprinttag-flipper` **öffentlich**.
+1. Repository `Fynnoverse/openprinttag-flipper` muss **öffentlich** sein.
 2. Repository-Einstellungen → Environments → `release` anlegen, nur Tags `v*` zulassen (am besten mit
    Pflicht-Freigabe). Darin das Secret `PRUSA_CONNECT_EXTENSION_SIGNING_KEY` mit dem Inhalt der
    `private_key.pem` (der öffentliche Schlüssel steht im Marketplace unter *Signing keys*).
@@ -164,4 +337,3 @@ baut die Erweiterung aus dem Quellcode, signiert sie und lädt sie hoch. Einmali
 
 Neue Version: `version` in `module.yaml` erhöhen, `CHANGELOG.md` ergänzen, committen und ein GitHub-Release
 mit dem Tag `v<version>` veröffentlichen (Pre-Release = Beta-Kanal).
-

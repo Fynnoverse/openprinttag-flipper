@@ -42,7 +42,7 @@ The PC app and the Connect extension both use the Flipper app in its PC mode, so
 3. **Prusa Connect** – install the extension in Connect (Extensions) or from a release folder.
    Details: [openprinttag-connect/README.md](openprinttag-connect/README.md).
 
-The detailed guides in the subfolders are in German.
+Every part's interface is available in English (default) and German; the guides in the subfolders are bilingual too.
 
 ### Status
 
@@ -101,6 +101,8 @@ PC-App und Connect-Erweiterung nutzen die Flipper-App in ihrem PC-Modus – die 
    Details: [openprinttag-pc/README.md](openprinttag-pc/README.md).
 3. **Prusa Connect** – Erweiterung in Connect unter Extensions installieren oder aus einem Release-Ordner.
    Details: [openprinttag-connect/README.md](openprinttag-connect/README.md).
+
+Alle Teile sind auf Englisch (Standard) und Deutsch bedienbar; auch die Anleitungen in den Unterordnern sind zweisprachig.
 
 ### Stand
 
