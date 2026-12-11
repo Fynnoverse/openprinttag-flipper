@@ -12,6 +12,13 @@ The interface is available in English and German: switch with **EN | DE** in the
 (the choice is remembered in the browser; English is the default). Error and status messages
 from the server follow the selected language.
 
+### Where it runs
+
+The app runs on **Windows** (tested) and **Linux** (Python 3.10+). It runs on the computer the Flipper is
+attached to – plugged in by USB or within Bluetooth range – and serves its page only on that computer
+(http://127.0.0.1:8765). To use the Flipper at a Prusa Connect server instead, use the
+[Connect extension](../openprinttag-connect/README.md).
+
 ### Getting started
 
 1. Put the app on the Flipper (in the `openprinttag` folder: `ufbt launch`); it is then located at
@@ -55,6 +62,13 @@ verbunden über **USB** oder **Bluetooth**.
 Die Oberfläche gibt es auf Englisch und Deutsch: Umschalten mit **EN | DE** in der Kopfzeile
 (die Wahl merkt sich der Browser; Standard ist Englisch). Fehler- und Statusmeldungen des
 Servers folgen der gewählten Sprache.
+
+### Wo sie läuft
+
+Die App läuft unter **Windows** (getestet) und **Linux** (Python 3.10+). Sie läuft auf dem Rechner, an dem
+der Flipper hängt – per USB eingesteckt oder in Bluetooth-Reichweite – und zeigt ihre Seite nur auf diesem
+Rechner (http://127.0.0.1:8765). Soll der Flipper an einem Prusa-Connect-Server hängen, ist die
+[Connect-Erweiterung](../openprinttag-connect/README.md) das Richtige.
 
 ### Start
 
