@@ -1,0 +1,3 @@
+Prusa OpenPrintTag reference code, commit 979482192cd38f98066d4e64377c224d47810b14 (2026-11-23)
+Source: https://github.com/prusa3d/OpenPrintTag (utils/fields.py, utils/record.py, data/*.yaml)
+MIT license, see LICENSE.
