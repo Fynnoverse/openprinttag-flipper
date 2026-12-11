@@ -39,6 +39,14 @@ The UI is available in English (default) and German. Select the last main menu e
 app start; without that file the app starts in English. Only screen texts are translated: data
 written to tags and files and the PC-mode protocol stay unchanged.
 
+### PC mode
+
+On its own, the app needs nothing else. The [PC app](../openprinttag-pc/README.md) and the
+[Prusa Connect extension](../openprinttag-connect/README.md) start it in PC mode and use the Flipper as their
+NFC reader/writer. The Flipper must then be attached to the computer that runs them – by USB or within
+Bluetooth range –, so that computer should be a local device near you (a PC, a Raspberry Pi, a mini PC),
+not a remote server.
+
 ### Notes
 - Password-protected tags (`protect_page_unlockable`): the main region is write protected; writing then aborts with a message. Aux stays writable.
 - When you write data to a *different* tag, `instance_uuid` is removed (it belongs to the UID of the original tag).
@@ -89,6 +97,14 @@ Die Oberfläche gibt es auf Englisch (Standard) und Deutsch. Der letzte Eintrag 
 und beim App-Start geladen; fehlt die Datei, startet die App auf Englisch. Da die Flipper-Schriften
 keine Umlaute haben, werden ae/oe/ue/ss verwendet. Übersetzt werden nur Bildschirmtexte: Daten auf
 Tags und in Dateien sowie das PC-Modus-Protokoll bleiben unverändert.
+
+### PC-Modus
+
+Allein braucht die App nichts weiter. Die [PC-App](../openprinttag-pc/README.md) und die
+[Prusa-Connect-Erweiterung](../openprinttag-connect/README.md) starten sie im PC-Modus und nutzen den Flipper
+als NFC-Lese-/Schreibgerät. Der Flipper muss dann an dem Rechner hängen, auf dem sie laufen – per USB oder in
+Bluetooth-Reichweite –, also an einem lokalen Gerät in deiner Nähe (PC, Raspberry Pi, Mini-PC), nicht an einem
+entfernten Server.
 
 ### Hinweise
 - Mit Passwort geschützte Tags (`protect_page_unlockable`): der Main-Bereich ist schreibgeschützt; das Schreiben bricht dann mit einer Meldung ab. Aux bleibt beschreibbar.
