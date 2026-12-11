@@ -35,7 +35,7 @@ The meta section and the region sizes are never changed.
 ### Language
 The UI is available in English (default) and German. Select the last main menu entry
 (`Language: English` / `Sprache: Deutsch`) to toggle. The choice is stored in
-`/ext/apps_data/openprinttag/settings.txt` (Flipper Format, key `Language: en|de`) and loaded at
+`/ext/apps_data/openprinttag/.settings.txt` (Flipper Format, key `Language: en|de`) and loaded at
 app start; without that file the app starts in English. Only screen texts are translated: data
 written to tags and files and the PC-mode protocol stay unchanged.
 
@@ -85,7 +85,7 @@ Meta-Sektion und Regionsgrößen werden nie verändert.
 ### Sprache
 Die Oberfläche gibt es auf Englisch (Standard) und Deutsch. Der letzte Eintrag im Hauptmenü
 (`Language: English` / `Sprache: Deutsch`) schaltet um. Die Auswahl wird in
-`/ext/apps_data/openprinttag/settings.txt` gespeichert (Flipper Format, Schlüssel `Language: en|de`)
+`/ext/apps_data/openprinttag/.settings.txt` gespeichert (Flipper Format, Schlüssel `Language: en|de`)
 und beim App-Start geladen; fehlt die Datei, startet die App auf Englisch. Da die Flipper-Schriften
 keine Umlaute haben, werden ae/oe/ue/ss verwendet. Übersetzt werden nur Bildschirmtexte: Daten auf
 Tags und in Dateien sowie das PC-Modus-Protokoll bleiben unverändert.
