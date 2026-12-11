@@ -7,6 +7,12 @@
 Reads, edits and writes Prusa **OpenPrintTag** NFC tags (ISO 15693 / NFC-V, NXP ICODE SLIX2).
 Built against the Momentum SDK `mntm-012` (API 87.1).
 
+### Why a Flipper Zero?
+
+Fixed NFC tag readers – including Prusa's official ones – are built in at one place, so you have to bring the
+spool to the reader. The Flipper is mobile: the reader/writer comes to the spool, wherever it is. More in the
+[main README](../README.md#why-a-flipper-zero).
+
 ### Installation
 - Copy `dist/openprinttag.fap` to the SD card into `apps/NFC/`, **or**
 - connect the Flipper via USB and run `ufbt launch` in the project folder.
@@ -64,6 +70,12 @@ not a remote server.
 
 Liest, bearbeitet und schreibt Prusa **OpenPrintTag** NFC-Tags (ISO 15693 / NFC-V, NXP ICODE SLIX2).
 Gebaut gegen das Momentum-SDK `mntm-012` (API 87.1).
+
+### Warum ein Flipper Zero?
+
+Feste NFC-Tag-Reader – auch die offiziellen von Prusa – sind an einer Stelle verbaut; die Spule muss zum
+Reader. Der Flipper ist mobil: Der Reader/Writer kommt zur Spule, wo immer sie gerade ist. Mehr dazu in der
+[Haupt-README](../README.md#warum-ein-flipper-zero).
 
 ### Installation
 - `dist/openprinttag.fap` auf die SD-Karte nach `apps/NFC/` kopieren, **oder**

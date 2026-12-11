@@ -12,6 +12,18 @@ itself, from a PC, or from **Prusa Connect** on a Raspberry Pi.
 OpenPrintTag is Prusa's open format for NFC tags on filament spools (NFC-V / ISO 15693, NXP ICODE SLIX2).
 It stores the material, colour, temperatures, weights and how much filament is left.
 
+### Why a Flipper Zero?
+
+Prusa's OpenPrintTag puts the material, colour, temperatures and remaining weight of a spool on an NFC tag
+that printers and Prusa Connect can read. Only few spools come with such a tag, and writing or correcting
+one needs an NFC-V reader/writer that most makers don't have – but many already own a Flipper Zero.
+
+The other reason is that the Flipper is **mobile**. Fixed tag readers – including Prusa's official ones –
+are built in at one place, so to read a tag you have to bring the spool to the reader. With the Flipper it is
+the other way round: **the reader/writer comes to the spool** – on the shelf, in the dry box, on the printer.
+Tag any spool yourself, fix wrong data, check what is left, keep the remaining weight up to date, whenever and
+wherever you need it.
+
 ### What is in this repository
 
 | Folder | What it is | Runs on |
@@ -71,6 +83,19 @@ Prusa-**OpenPrintTag**-NFC-Tags auf Filamentspulen lesen, bearbeiten und schreib
 
 OpenPrintTag ist Prusas offenes Format für NFC-Tags auf Filamentspulen (NFC-V / ISO 15693, NXP ICODE SLIX2).
 Darauf stehen Material, Farbe, Temperaturen, Gewichte und wie viel Filament noch übrig ist.
+
+### Warum ein Flipper Zero?
+
+Prusas OpenPrintTag speichert Material, Farbe, Temperaturen und Restgewicht einer Spule auf einem NFC-Tag,
+den Drucker und Prusa Connect lesen können. Nur wenige Spulen haben so einen Tag, und um einen zu beschreiben
+oder zu korrigieren, braucht man ein NFC-V-Lese-/Schreibgerät, das die meisten Maker nicht haben – einen
+Flipper Zero besitzen aber viele schon.
+
+Der zweite Grund: Der Flipper ist **mobil**. Feste Tag-Reader – auch die offiziellen von Prusa – sind an
+einer Stelle verbaut; um einen Tag auszulesen, muss man die Spule zum Reader bringen. Mit dem Flipper ist es
+umgekehrt: **Der Reader/Writer kommt zur Spule** – ins Regal, in die Trockenbox, an den Drucker. Jede Spule
+selbst taggen, falsche Daten korrigieren, nachsehen, was noch drauf ist, das Restgewicht aktuell halten –
+wann und wo man es gerade braucht.
 
 ### Inhalt des Repositorys
 

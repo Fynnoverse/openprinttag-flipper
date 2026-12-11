@@ -26,6 +26,12 @@ writes OpenPrintTag NFC tags with a **Flipper Zero** attached to the Connect ser
    (in the `openprinttag` folder: `ufbt launch`, or copy it with qFlipper).
 2. Prusa Connect running **directly** on the Pi (release binary or service). Docker: see below.
 
+### Why a Flipper Zero?
+
+Fixed NFC tag readers – including Prusa's official ones – are built in at one place, so you have to bring the
+spool to the reader. The Flipper is mobile: the reader/writer comes to the spool, wherever it is. More in the
+[main README](../README.md#why-a-flipper-zero).
+
 ### Where it runs
 
 The extension runs wherever Prusa Connect Local runs – a Raspberry Pi 5 is only an example. Releases
@@ -215,6 +221,12 @@ hängt – per **USB** oder **Bluetooth**, zum Beispiel an einem Raspberry Pi 5 
 1. Flipper Zero mit Momentum-Firmware und der App unter `/ext/apps/NFC/openprinttag.fap`
    (aus dem Ordner `openprinttag`: `ufbt launch`, oder per qFlipper kopieren).
 2. Prusa Connect läuft **direkt** auf dem Pi (Release-Binary oder Dienst). Docker siehe unten.
+
+### Warum ein Flipper Zero?
+
+Feste NFC-Tag-Reader – auch die offiziellen von Prusa – sind an einer Stelle verbaut; die Spule muss zum
+Reader. Der Flipper ist mobil: Der Reader/Writer kommt zur Spule, wo immer sie gerade ist. Mehr dazu in der
+[Haupt-README](../README.md#warum-ein-flipper-zero).
 
 ### Wo sie läuft
 

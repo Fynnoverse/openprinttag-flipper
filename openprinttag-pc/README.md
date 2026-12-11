@@ -12,6 +12,12 @@ The interface is available in English and German: switch with **EN | DE** in the
 (the choice is remembered in the browser; English is the default). Error and status messages
 from the server follow the selected language.
 
+### Why a Flipper Zero?
+
+Fixed NFC tag readers – including Prusa's official ones – are built in at one place, so you have to bring the
+spool to the reader. The Flipper is mobile: the reader/writer comes to the spool, wherever it is. More in the
+[main README](../README.md#why-a-flipper-zero).
+
 ### Where it runs
 
 The app runs on **Windows** (tested) and **Linux** (Python 3.10+). It runs on the computer the Flipper is
@@ -62,6 +68,12 @@ verbunden über **USB** oder **Bluetooth**.
 Die Oberfläche gibt es auf Englisch und Deutsch: Umschalten mit **EN | DE** in der Kopfzeile
 (die Wahl merkt sich der Browser; Standard ist Englisch). Fehler- und Statusmeldungen des
 Servers folgen der gewählten Sprache.
+
+### Warum ein Flipper Zero?
+
+Feste NFC-Tag-Reader – auch die offiziellen von Prusa – sind an einer Stelle verbaut; die Spule muss zum
+Reader. Der Flipper ist mobil: Der Reader/Writer kommt zur Spule, wo immer sie gerade ist. Mehr dazu in der
+[Haupt-README](../README.md#warum-ein-flipper-zero).
 
 ### Wo sie läuft
 
