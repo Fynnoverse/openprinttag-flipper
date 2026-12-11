@@ -130,3 +130,9 @@ input[type=color] { padding: 2px; height: 34px; width: 48px; flex: none; }
 #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--primary); color: var(--primary-ink); padding: 10px 16px; border-radius: 8px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: calc(100% - 32px); z-index: 30; white-space: pre-line; }
 #toast.show { opacity: 1; }
 #toast.bad { background: var(--bad); color: #fff; }
+
+.top-right { display: flex; align-items: center; gap: 12px; }
+.lang { display: flex; align-items: center; gap: 2px; font-size: 12px; color: var(--muted); }
+.lang-btn { border: 0; background: transparent; font: inherit; font-weight: 600; color: var(--muted); padding: 3px 5px; border-radius: 5px; cursor: pointer; }
+.lang-btn:hover { color: var(--ink); }
+.lang-btn.active { color: var(--accent); }

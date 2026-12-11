@@ -17,3 +17,6 @@ openprinttag-connect/bin/
 
 # Signing keys never belong in the repository.
 *.pem
+
+# ufbt editor files
+openprinttag/.vscode/
