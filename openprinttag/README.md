@@ -1,9 +1,63 @@
-# OpenPrintTag für Flipper Zero (Momentum FW)
+[English](#english) · [Deutsch](#deutsch)
+
+# OpenPrintTag for Flipper Zero (Momentum FW)
+
+## English
+
+Reads, edits and writes Prusa **OpenPrintTag** NFC tags (ISO 15693 / NFC-V, NXP ICODE SLIX2).
+Built against the Momentum SDK `mntm-012` (API 87.1).
+
+### Installation
+- Copy `dist/openprinttag.fap` to the SD card into `apps/NFC/`, **or**
+- connect the Flipper via USB and run `ufbt launch` in the project folder.
+
+Rebuild:
+```
+ufbt update --index-url=https://up.momentum-fw.dev/firmware/directory.json --channel=release
+ufbt
+```
+
+### Features
+| Menu | What it does |
+|---|---|
+| Read tag | Reads the tag and parses the layout (CC → NDEF → `application/vnd.openprinttag` → meta/main/aux) |
+| View data | All fields in readable form, including remaining weight (actual/nominal weight − consumed) |
+| Edit material (main) | All 60 main fields: enums (material type …), tags/certifications (multi-select), colors (RGBA), Lab, temperatures, weights, dates (YYYYMMDD), UUIDs, GTIN … |
+| Edit usage (aux) | consumed_weight, workgroup, storage location, purchase price/date … |
+| Write to tag | Writes only changed 4-byte blocks and reads each one back to verify. If the tag has no OpenPrintTag layout, it is formatted like Prusa's `nfc_initialize.py` does (aux 32 B, counter block 79 is left untouched) |
+| New empty data | Empty data set (material class = FFF) |
+| Save / Load file | Raw `.opt` image in `apps_data/openprinttag/`; loading also accepts `.nfc` dumps from the Flipper NFC app |
+| Language: English | Switches the UI language between English and German (`Sprache: Deutsch`) |
+
+Unknown fields/enum values are preserved when writing back (as required by the specification).
+The meta section and the region sizes are never changed.
+
+### Language
+The UI is available in English (default) and German. Select the last main menu entry
+(`Language: English` / `Sprache: Deutsch`) to toggle. The choice is stored in
+`/ext/apps_data/openprinttag/settings.txt` (Flipper Format, key `Language: en|de`) and loaded at
+app start; without that file the app starts in English. Only screen texts are translated: data
+written to tags and files and the PC-mode protocol stay unchanged.
+
+### Notes
+- Password-protected tags (`protect_page_unlockable`): the main region is write protected; writing then aborts with a message. Aux stays writable.
+- When you write data to a *different* tag, `instance_uuid` is removed (it belongs to the UID of the original tag).
+- Decimal numbers are stored as half/float32 like in the Prusa reference (e.g. 1.24 → 1.2402).
+
+### Files
+- `opt_core.c` – CBOR codec, NDEF/TLV layout, initialization (platform independent, tested against Prusa's test vectors)
+- `opt_fields.c` – field definitions (English and German labels) and enum tables
+- `opt_i18n.c` – UI texts (English/German) and the language setting
+- `opt_nfc.c` – NFC-V read/write (own WRITE SINGLE BLOCK frame, because mntm-012 exports no write API)
+- `opt_scenes.c`, `opt_app.c` – UI
+- `opt_remote.c` – PC mode (RPC data exchange)
+
+## Deutsch
 
 Liest, bearbeitet und schreibt Prusa **OpenPrintTag** NFC-Tags (ISO 15693 / NFC-V, NXP ICODE SLIX2).
 Gebaut gegen das Momentum-SDK `mntm-012` (API 87.1).
 
-## Installation
+### Installation
 - `dist/openprinttag.fap` auf die SD-Karte nach `apps/NFC/` kopieren, **oder**
 - Flipper per USB verbinden und im Projektordner `ufbt launch` ausführen.
 
@@ -13,27 +67,38 @@ ufbt update --index-url=https://up.momentum-fw.dev/firmware/directory.json --cha
 ufbt
 ```
 
-## Funktionen
-| Menü | Was es tut |
+### Funktionen
+| Menü (EN / DE) | Was es tut |
 |---|---|
-| Read tag | Tag lesen, Layout (CC → NDEF → `application/vnd.openprinttag` → meta/main/aux) parsen |
-| View data | Alle Felder lesbar inkl. Restgewicht (actual/nominal weight − consumed) |
-| Edit material (main) | Alle 60 Main-Felder: Enums (Materialtyp …), Tags/Zertifikate (Mehrfachauswahl), Farben (RGBA), Lab, Temperaturen, Gewichte, Datum (YYYYMMDD), UUIDs, GTIN … |
-| Edit usage (aux) | consumed_weight, workgroup, Lagerort, Kaufpreis/-datum … |
-| Write to tag | Schreibt nur geänderte 4-Byte-Blöcke und liest jeden zur Prüfung zurück. Hat der Tag kein OpenPrintTag-Layout, wird er wie mit Prusas `nfc_initialize.py` formatiert (aux 32 B, Zählerblock 79 bleibt unberührt) |
-| New empty data | Leerer Datensatz (Material class = FFF) |
-| Save / Load file | `.opt`-Rohabbild in `apps_data/openprinttag/`; Laden kann auch `.nfc`-Dumps der Flipper-NFC-App |
+| Read tag / Tag lesen | Tag lesen, Layout (CC → NDEF → `application/vnd.openprinttag` → meta/main/aux) parsen |
+| View data / Daten anzeigen | Alle Felder lesbar inkl. Restgewicht (actual/nominal weight − consumed) |
+| Edit material (main) / Material bearb. (main) | Alle 60 Main-Felder: Enums (Materialtyp …), Tags/Zertifikate (Mehrfachauswahl), Farben (RGBA), Lab, Temperaturen, Gewichte, Datum (JJJJMMTT), UUIDs, GTIN … |
+| Edit usage (aux) / Nutzung bearb. (aux) | consumed_weight, workgroup, Lagerort, Kaufpreis/-datum … |
+| Write to tag / Auf Tag schreiben | Schreibt nur geänderte 4-Byte-Blöcke und liest jeden zur Prüfung zurück. Hat der Tag kein OpenPrintTag-Layout, wird er wie mit Prusas `nfc_initialize.py` formatiert (aux 32 B, Zählerblock 79 bleibt unberührt) |
+| New empty data / Neue leere Daten | Leerer Datensatz (Material class = FFF) |
+| Save / Load file – In Datei speichern / Datei laden | `.opt`-Rohabbild in `apps_data/openprinttag/`; Laden kann auch `.nfc`-Dumps der Flipper-NFC-App |
+| Language: English / Sprache: Deutsch | Schaltet die Oberflächensprache zwischen Englisch und Deutsch um |
 
 Unbekannte Felder/Enum-Werte bleiben beim Zurückschreiben erhalten (wie von der Spezifikation verlangt).
 Meta-Sektion und Regionsgrößen werden nie verändert.
 
-## Hinweise
+### Sprache
+Die Oberfläche gibt es auf Englisch (Standard) und Deutsch. Der letzte Eintrag im Hauptmenü
+(`Language: English` / `Sprache: Deutsch`) schaltet um. Die Auswahl wird in
+`/ext/apps_data/openprinttag/settings.txt` gespeichert (Flipper Format, Schlüssel `Language: en|de`)
+und beim App-Start geladen; fehlt die Datei, startet die App auf Englisch. Da die Flipper-Schriften
+keine Umlaute haben, werden ae/oe/ue/ss verwendet. Übersetzt werden nur Bildschirmtexte: Daten auf
+Tags und in Dateien sowie das PC-Modus-Protokoll bleiben unverändert.
+
+### Hinweise
 - Mit Passwort geschützte Tags (`protect_page_unlockable`): der Main-Bereich ist schreibgeschützt; das Schreiben bricht dann mit einer Meldung ab. Aux bleibt beschreibbar.
 - Wenn du Daten auf einen *anderen* Tag schreibst, wird `instance_uuid` entfernt (sie gehört zur UID des Original-Tags).
 - Kommazahlen werden wie in der Prusa-Referenz als half/float32 gespeichert (z. B. 1.24 → 1.2402).
 
-## Dateien
+### Dateien
 - `opt_core.c` – CBOR-Codec, NDEF/TLV-Layout, Initialisierung (plattformunabhängig, gegen Prusas Testvektoren getestet)
-- `opt_fields.c` – Felddefinitionen und Enum-Tabellen
+- `opt_fields.c` – Felddefinitionen (englische und deutsche Bezeichnungen) und Enum-Tabellen
+- `opt_i18n.c` – Oberflächentexte (Englisch/Deutsch) und Spracheinstellung
 - `opt_nfc.c` – NFC-V lesen/schreiben (eigener WRITE-SINGLE-BLOCK-Frame, da mntm-012 keine Write-API exportiert)
 - `opt_scenes.c`, `opt_app.c` – UI
+- `opt_remote.c` – PC-Modus (RPC-Datenaustausch)
