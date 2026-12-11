@@ -18,7 +18,7 @@ It stores the material, colour, temperatures, weights and how much filament is l
 |---|---|---|
 | [`openprinttag/`](openprinttag/) | Flipper Zero app: read, view, edit and write tags directly on the Flipper | Flipper Zero, Momentum firmware |
 | [`openprinttag-pc/`](openprinttag-pc/) | PC app with a web interface; the Flipper is the NFC reader/writer over USB or Bluetooth | Windows, Linux (Python 3.10+) |
-| [`openprinttag-connect/`](openprinttag-connect/) | Extension for **Prusa Connect Local**: the tag editor in Connect, linked to the spools of the Materials module | Prusa Connect on a Raspberry Pi, Linux or Windows |
+| [`openprinttag-connect/`](openprinttag-connect/) | Extension for **Prusa Connect Local**: the tag editor in Connect, linked to the spools of the Materials module | wherever Prusa Connect Local runs (Raspberry Pi, Linux, Windows) – on a local device the Flipper is plugged into or near |
 
 The PC app and the Connect extension both use the Flipper app in its PC mode, so install the Flipper app first.
 
@@ -51,7 +51,7 @@ Every part's interface is available in English (default) and German; the guides 
 | Flipper app | tested on hardware (Momentum `mntm-012`) |
 | PC app over USB | tested on hardware: read, write, edit |
 | Connect extension over USB | tested on Windows with Prusa Connect Local 0.1.0-beta.3 |
-| Bluetooth (PC app, Connect, pairing on Linux) | implemented, not yet working end to end |
+| Bluetooth | tested on hardware: Windows and Raspberry Pi |
 
 ### License
 
@@ -78,7 +78,7 @@ Darauf stehen Material, Farbe, Temperaturen, Gewichte und wie viel Filament noch
 |---|---|---|
 | [`openprinttag/`](openprinttag/) | Flipper-Zero-App: Tags direkt am Flipper lesen, anzeigen, bearbeiten und schreiben | Flipper Zero, Momentum-Firmware |
 | [`openprinttag-pc/`](openprinttag-pc/) | PC-App mit Weboberfläche; der Flipper dient per USB oder Bluetooth als Lese-/Schreibgerät | Windows, Linux (Python 3.10+) |
-| [`openprinttag-connect/`](openprinttag-connect/) | Erweiterung für **Prusa Connect Local**: der Tag-Editor in Connect, verknüpft mit den Spulen des Materials-Moduls | Prusa Connect auf Raspberry Pi, Linux oder Windows |
+| [`openprinttag-connect/`](openprinttag-connect/) | Erweiterung für **Prusa Connect Local**: der Tag-Editor in Connect, verknüpft mit den Spulen des Materials-Moduls | überall, wo Prusa Connect Local läuft (Raspberry Pi, Linux, Windows) – auf einem lokalen Gerät, an dem der Flipper hängt oder in dessen Nähe er ist |
 
 PC-App und Connect-Erweiterung nutzen die Flipper-App in ihrem PC-Modus – die Flipper-App also zuerst installieren.
 
@@ -111,7 +111,7 @@ Alle Teile sind auf Englisch (Standard) und Deutsch bedienbar; auch die Anleitun
 | Flipper-App | auf Hardware getestet (Momentum `mntm-012`) |
 | PC-App über USB | auf Hardware getestet: lesen, schreiben, bearbeiten |
 | Connect-Erweiterung über USB | unter Windows mit Prusa Connect Local 0.1.0-beta.3 getestet |
-| Bluetooth (PC-App, Connect, Koppeln unter Linux) | eingebaut, funktioniert noch nicht durchgängig |
+| Bluetooth | auf Hardware getestet: Windows und Raspberry Pi |
 
 ### Lizenz
 
