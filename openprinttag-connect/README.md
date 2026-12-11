@@ -12,7 +12,7 @@ writes OpenPrintTag NFC tags with a **Flipper Zero** attached to the Connect ser
 
 - **OpenPrintTag** page in the Connect sidebar: connect the Flipper, read a tag, edit every field,
   write it back, load `.bin` / Flipper `.nfc`, export `.bin`.
-- Works with Prusa's **Materials** module (if installed):
+- Works with Prusa's **Materials** module (optional, tested with 0.3.1):
   - **add** a read tag **as a spool** (material from the catalogue – or a new custom material –, weights,
     remaining weight),
   - **link** a tag to an existing spool and copy the **remaining weight** to it,
@@ -25,6 +25,18 @@ writes OpenPrintTag NFC tags with a **Flipper Zero** attached to the Connect ser
 1. Flipper Zero with Momentum firmware and the app at `/ext/apps/NFC/openprinttag.fap`
    (in the `openprinttag` folder: `ufbt launch`, or copy it with qFlipper).
 2. Prusa Connect running **directly** on the Pi (release binary or service). Docker: see below.
+
+### Compatibility
+
+| | Version |
+|---|---|
+| Prusa Connect Local | 0.1.0-beta.3 or later |
+| [Materials](https://plugin-marketplace.prusa3d.com/connect/extensions/com.github.aux.prusa3d.materials) (Prusa, optional) | tested with 0.3.1 |
+
+Materials is optional. Without it, reading, editing and writing tags work; only the spool functions are
+missing and the page says the Materials module is not available. Install it from the marketplace page
+("Install in Connect Local"). The extension uses these Materials routes: `GET/POST /spools`,
+`PATCH /spools/{id}`, `GET /materials/{uuid}` and `POST /custom-materials`.
 
 ### Installing on the Pi
 
@@ -179,7 +191,7 @@ hängt – per **USB** oder **Bluetooth**, zum Beispiel an einem Raspberry Pi 5.
 
 - Seite **OpenPrintTag** in der Connect-Seitenleiste: Flipper verbinden, Tag lesen, alle Felder
   bearbeiten, auf den Tag schreiben, `.bin`/Flipper-`.nfc` laden, `.bin` exportieren.
-- Zusammenarbeit mit dem Prusa-Modul **Materials** (falls installiert):
+- Zusammenarbeit mit dem Prusa-Modul **Materials** (optional, getestet mit 0.3.1):
   - gelesenen Tag **als Spule anlegen** (Material aus dem Katalog – oder als neues eigenes Material –,
     Gewichte, Restgewicht),
   - Tag mit einer vorhandenen Spule **verknüpfen** und das **Restgewicht** dorthin übertragen,
@@ -192,6 +204,18 @@ hängt – per **USB** oder **Bluetooth**, zum Beispiel an einem Raspberry Pi 5.
 1. Flipper Zero mit Momentum-Firmware und der App unter `/ext/apps/NFC/openprinttag.fap`
    (aus dem Ordner `openprinttag`: `ufbt launch`, oder per qFlipper kopieren).
 2. Prusa Connect läuft **direkt** auf dem Pi (Release-Binary oder Dienst). Docker siehe unten.
+
+### Kompatibilität
+
+| | Version |
+|---|---|
+| Prusa Connect Local | ab 0.1.0-beta.3 |
+| [Materials](https://plugin-marketplace.prusa3d.com/connect/extensions/com.github.aux.prusa3d.materials) (Prusa, optional) | getestet mit 0.3.1 |
+
+Materials ist optional. Ohne Materials funktionieren Lesen, Bearbeiten und Schreiben; nur die
+Spulen-Funktionen fehlen, und die Seite meldet, dass das Materials-Modul nicht verfügbar ist. Installieren
+über die Marktplatzseite („Install in Connect Local“). Die Erweiterung nutzt diese Materials-Routen:
+`GET/POST /spools`, `PATCH /spools/{id}`, `GET /materials/{uuid}` und `POST /custom-materials`.
 
 ### Installation auf dem Pi
 
