@@ -1,0 +1,10 @@
+# Prusa's reference code (vendor/openprinttag) is tested with these versions;
+# cbor2 6.x changes the encoder internals the reference code relies on.
+cbor2~=5.7.1
+pyyaml~=6.0
+numpy>=2.2
+aiohttp>=3.9
+bleak>=0.22
+pyserial>=3.5
+pytest>=8
+ndeflib~=0.3.3

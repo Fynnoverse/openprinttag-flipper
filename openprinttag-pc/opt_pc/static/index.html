@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenPrintTag PC</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"></span>
+    <div>
+      <h1>OpenPrintTag PC</h1>
+      <p class="sub">Flipper Zero als NFC-Leser/-Schreiber für Prusa-Filamenttags</p>
+    </div>
+  </div>
+  <div id="conn-chip" class="chip off">Nicht verbunden</div>
+</header>
+
+<main class="layout">
+  <aside class="side">
+    <section class="card">
+      <h2>Verbindung</h2>
+      <div class="seg" role="tablist">
+        <button type="button" class="seg-btn active" data-mode="usb">USB</button>
+        <button type="button" class="seg-btn" data-mode="ble">Bluetooth</button>
+      </div>
+      <div id="usb-box">
+        <label class="lbl" for="port">COM-Port</label>
+        <div class="row">
+          <select id="port"></select>
+          <button type="button" class="btn ghost icon" id="ports-refresh" title="Ports neu laden">↻</button>
+        </div>
+      </div>
+      <div id="ble-box" hidden>
+        <label class="lbl" for="ble-dev">Gerät</label>
+        <div class="row">
+          <select id="ble-dev"><option value="">– erst suchen –</option></select>
+          <button type="button" class="btn ghost" id="ble-scan">Suchen</button>
+        </div>
+        <p class="hint">Einmalig koppeln: Windows-Einstellungen → Bluetooth und Geräte → Gerät hinzufügen → Flipper wählen und die PIN eingeben, die der Flipper zeigt. Danach hier suchen und verbinden.</p>
+      </div>
+      <details class="adv">
+        <summary>Erweitert</summary>
+        <label class="lbl" for="app-path">App-Pfad auf dem Flipper</label>
+        <input id="app-path" value="/ext/apps/NFC/openprinttag.fap">
+      </details>
+      <div class="row gap">
+        <button type="button" class="btn primary" id="connect">Verbinden</button>
+        <button type="button" class="btn ghost" id="disconnect" disabled>Trennen</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Tag</h2>
+      <div class="stack">
+        <button type="button" class="btn primary big" id="read" disabled>Tag lesen</button>
+        <button type="button" class="btn accent big" id="write" disabled>Auf Tag schreiben</button>
+        <label class="check"><input type="checkbox" id="same-tag" checked> Nur auf denselben Tag schreiben (UID-Prüfung)</label>
+      </div>
+      <hr>
+      <div class="stack">
+        <button type="button" class="btn ghost" id="new">Neue leere Daten</button>
+        <label class="btn ghost file">Datei laden (.bin / .nfc)<input type="file" id="import" accept=".bin,.opt,.nfc" hidden></label>
+        <div class="row gap">
+          <button type="button" class="btn ghost" id="export-bin" disabled>Export .bin</button>
+          <button type="button" class="btn ghost" id="export-json" disabled>Export .json</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" id="info-card" hidden>
+      <h2>Speicher</h2>
+      <dl class="kv">
+        <dt>Quelle</dt><dd id="i-source"></dd>
+        <dt>UID</dt><dd id="i-uid" class="mono"></dd>
+        <dt>Größe</dt><dd id="i-size"></dd>
+      </dl>
+      <div class="meter"><span>Material (main)</span><div class="bar"><i id="bar-main"></i></div><small id="txt-main"></small></div>
+      <div class="meter"><span>Verbrauch (aux)</span><div class="bar"><i id="bar-aux"></i></div><small id="txt-aux"></small></div>
+    </section>
+  </aside>
+
+  <section class="content">
+    <div id="empty" class="empty card">
+      <h2>Keine Daten geladen</h2>
+      <p>Verbinde den Flipper und lies einen Tag, lade eine Datei oder starte mit „Neue leere Daten“.</p>
+      <ol>
+        <li>App <code>openprinttag.fap</code> auf dem Flipper installieren (<code>ufbt launch</code>).</li>
+        <li>Flipper im Hauptmenü lassen, qFlipper schließen.</li>
+        <li>Links verbinden, dann „Tag lesen“ und den Tag an die Rückseite des Flippers halten.</li>
+      </ol>
+    </div>
+
+    <div id="editor" hidden>
+      <div class="summary card">
+        <div class="swatch" id="sum-swatch"></div>
+        <div class="sum-text">
+          <h2 id="sum-title">–</h2>
+          <p id="sum-sub" class="sub"></p>
+        </div>
+        <div class="sum-weight">
+          <span class="big-num" id="sum-rem">–</span>
+          <small>Rest</small>
+        </div>
+      </div>
+      <div id="msgs"></div>
+      <form id="form" autocomplete="off" onsubmit="return false"></form>
+    </div>
+  </section>
+</main>
+
+<div id="overlay" hidden>
+  <div class="modal">
+    <div class="pulse" aria-hidden="true"></div>
+    <h2 id="ov-title">Tag an den Flipper halten</h2>
+    <p id="ov-text">Den Tag flach an die Rückseite des Flippers halten.</p>
+    <button type="button" class="btn ghost" id="ov-cancel">Abbrechen</button>
+  </div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

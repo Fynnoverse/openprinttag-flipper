@@ -1,0 +1,19 @@
+# Build output and dependencies, made again from the sources beside them.
+node_modules/
+__pycache__/
+.pytest_cache/
+.venv/
+venv/
+
+# Flipper app (ufbt)
+openprinttag/dist/
+.ufbt/
+
+# Connect extension
+openprinttag-connect/.core/
+openprinttag-connect/ui/dist/
+openprinttag-connect/release/
+openprinttag-connect/bin/
+
+# Signing keys never belong in the repository.
+*.pem

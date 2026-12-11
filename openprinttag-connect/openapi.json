@@ -1,0 +1,504 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "openprinttag",
+    "version": "0.1.0",
+    "description": "Routes of the OpenPrintTag module. Paths are relative to the module's mount."
+  },
+  "paths": {
+    "/status": {
+      "get": {
+        "operationId": "read-status",
+        "summary": "Connection, running job and the tag in the editor",
+        "description": "Connection, running job and the tag in the editor. The module's state.",
+        "responses": {
+          "200": {
+            "description": "The module's state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "The module's state.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/schema": {
+      "get": {
+        "operationId": "read-schema",
+        "summary": "The OpenPrintTag fields",
+        "description": "The OpenPrintTag fields. Every field of the main and aux regions, with types, units and enum items.",
+        "responses": {
+          "200": {
+            "description": "Every field of the main and aux regions, with types, units and enum items.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Every field of the main and aux regions, with types, units and enum items.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ports": {
+      "get": {
+        "operationId": "list-ports",
+        "summary": "Serial ports of the server",
+        "description": "Serial ports of the server. The serial ports, the Flipper ones marked.",
+        "responses": {
+          "200": {
+            "description": "The serial ports, the Flipper ones marked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "The serial ports, the Flipper ones marked.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ble/devices": {
+      "get": {
+        "operationId": "scan-ble",
+        "summary": "Bluetooth devices near the server",
+        "description": "Bluetooth devices near the server. What a five second scan found.",
+        "responses": {
+          "200": {
+            "description": "What a five second scan found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "What a five second scan found.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/connect": {
+      "post": {
+        "operationId": "connect",
+        "summary": "Connect to a Flipper",
+        "description": "Connect to a Flipper. The state after connecting.",
+        "responses": {
+          "200": {
+            "description": "The state after connecting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "The state after connecting.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "type usb or ble, and port or address.",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ble/pair": {
+      "post": {
+        "operationId": "pair-ble",
+        "summary": "Pair a Flipper over Bluetooth",
+        "description": "Pair a Flipper over Bluetooth. The state with the pair job running; it asks for the PIN in pin_wanted.",
+        "responses": {
+          "200": {
+            "description": "The state with the pair job running; it asks for the PIN in pin_wanted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "The state with the pair job running; it asks for the PIN in pin_wanted.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "address of the Flipper.",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ble/pin": {
+      "post": {
+        "operationId": "send-ble-pin",
+        "summary": "Give the PIN the Flipper shows",
+        "description": "Give the PIN the Flipper shows. The state.",
+        "responses": {
+          "200": {
+            "description": "The state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "The state.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "pin, the six digits the Flipper shows.",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/disconnect": {
+      "post": {
+        "operationId": "disconnect",
+        "summary": "Disconnect the Flipper",
+        "description": "Disconnect the Flipper. The state.",
+        "responses": {
+          "200": {
+            "description": "The state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "The state.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/read": {
+      "post": {
+        "operationId": "read-tag",
+        "summary": "Start reading a tag",
+        "description": "Start reading a tag. The state with the read job running.",
+        "responses": {
+          "200": {
+            "description": "The state with the read job running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "The state with the read job running.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/write": {
+      "post": {
+        "operationId": "write-tag",
+        "summary": "Start writing a tag",
+        "description": "Start writing a tag. The state with the write job running.",
+        "responses": {
+          "200": {
+            "description": "The state with the write job running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "The state with the write job running.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "main and aux fields, and same_tag_only.",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cancel": {
+      "post": {
+        "operationId": "cancel",
+        "summary": "Cancel the running job",
+        "description": "Cancel the running job. The state.",
+        "responses": {
+          "200": {
+            "description": "The state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "The state.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/new": {
+      "post": {
+        "operationId": "new-data",
+        "summary": "Start from empty data",
+        "description": "Start from empty data. The state.",
+        "responses": {
+          "200": {
+            "description": "The state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "The state.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/import": {
+      "post": {
+        "operationId": "import-file",
+        "summary": "Load a .bin or Flipper .nfc dump",
+        "description": "Load a .bin or Flipper .nfc dump. The state.",
+        "responses": {
+          "200": {
+            "description": "The state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "The state.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "name and data in base64.",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/encode": {
+      "post": {
+        "operationId": "encode",
+        "summary": "Encode the editor's fields",
+        "description": "Encode the editor's fields. The image in base64, region usage and validation.",
+        "responses": {
+          "200": {
+            "description": "The image in base64, region usage and validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "The image in base64, region usage and validation.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "main and aux fields.",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/uuids": {
+      "post": {
+        "operationId": "derive-uuids",
+        "summary": "Derive the OpenPrintTag UUIDs",
+        "description": "Derive the OpenPrintTag UUIDs. brand, material, package and instance uuids.",
+        "responses": {
+          "200": {
+            "description": "brand, material, package and instance uuids.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "brand, material, package and instance uuids.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "main fields.",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/links": {
+      "get": {
+        "operationId": "list-links",
+        "summary": "Tags linked to Materials spools",
+        "description": "Tags linked to Materials spools. Every link by tag key.",
+        "responses": {
+          "200": {
+            "description": "Every link by tag key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Every link by tag key.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/links/{key}": {
+      "put": {
+        "operationId": "put-link",
+        "summary": "Link a tag to a spool",
+        "description": "Link a tag to a spool. The link.",
+        "responses": {
+          "200": {
+            "description": "The link.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "The link.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "spool_id.",
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "description": "The tag's instance UUID, or its UID in hex when it has none.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "delete-link",
+        "summary": "Remove a link",
+        "description": "Remove a link. Nothing of note.",
+        "responses": {
+          "200": {
+            "description": "Nothing of note.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Nothing of note.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "description": "The tag's instance UUID, or its UID in hex when it has none.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

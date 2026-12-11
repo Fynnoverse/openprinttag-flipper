@@ -1,0 +1,700 @@
+package main
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/prusa3d/prusa-connect/sdk/fault"
+
+	"github.com/fynnoverse/openprinttag-connect/internal/flipper"
+	"github.com/fynnoverse/openprinttag-connect/internal/opt"
+)
+
+// A read or write waits for a tag; the request that starts it answers at once
+// and the page follows the job on GET /state. The host restarts a module whose
+// requests hang, so nothing below blocks a request on the Flipper for long.
+const (
+	tagTimeout     = 30 * time.Second
+	connectTimeout = 25 * time.Second
+	pairTimeout    = 90 * time.Second
+)
+
+type job struct {
+	Kind     string    `json:"kind"` // read, write, connect
+	Running  bool      `json:"running"`
+	Error    string    `json:"error,omitempty"`
+	Message  string    `json:"message,omitempty"`
+	Started  time.Time `json:"started"`
+	Finished time.Time `json:"finished,omitzero"`
+	Seq      int       `json:"seq"`
+}
+
+type tagState struct {
+	Source     string // tag, file, new
+	Image      []byte // nil for "new"
+	UID        []byte
+	BlockCount int
+	BlockSize  int
+}
+
+type linkFile struct {
+	Links map[string]link `json:"links"`
+	Last  string          `json:"last,omitempty"` // last connection target, usb:… or ble:…
+}
+
+type link struct {
+	SpoolID int64     `json:"spool_id"`
+	Updated time.Time `json:"updated"`
+}
+
+type server struct {
+	ctx context.Context
+
+	mu       sync.Mutex
+	settings Settings
+	dataDir  string
+	dev      device
+	target   string
+	status   string
+	job      job
+	jobStop  context.CancelFunc
+	tag      *tagState
+	links    linkFile
+	closed   bool
+	pinWant  bool        // a pairing waits for the PIN the Flipper shows
+	pinCh    chan uint32 // where POST /ble/pin delivers it
+}
+
+func newServer(ctx context.Context) *server {
+	return &server{ctx: ctx, settings: Settings{AppPath: defaultAppPath}, links: linkFile{Links: map[string]link{}}}
+}
+
+func (s *server) configure(set Settings, dataDir string) {
+	s.mu.Lock()
+	s.settings = set
+	s.dataDir = dataDir
+	s.loadLinksLocked()
+	target := set.Autoconnect
+	if target == "" {
+		target = s.links.Last
+	}
+	s.mu.Unlock()
+	if target != "" && set.Autoconnect != "" {
+		go func() { _ = s.connect(target) }()
+	}
+}
+
+func (s *server) shutdown() {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
+	s.closed = true
+	if s.jobStop != nil {
+		s.jobStop()
+	}
+	dev := s.dev
+	s.dev = nil
+	s.mu.Unlock()
+	if dev != nil {
+		dev.Close()
+	}
+}
+
+// ---------------------------------------------------------------- links --
+
+func (s *server) linksPath() string {
+	if s.dataDir == "" {
+		return ""
+	}
+	return filepath.Join(s.dataDir, "links.json")
+}
+
+func (s *server) loadLinksLocked() {
+	p := s.linksPath()
+	if p == "" {
+		return
+	}
+	data, err := os.ReadFile(p)
+	if err != nil {
+		return
+	}
+	var lf linkFile
+	if json.Unmarshal(data, &lf) == nil {
+		if lf.Links == nil {
+			lf.Links = map[string]link{}
+		}
+		s.links = lf
+	}
+}
+
+func (s *server) saveLinksLocked() error {
+	p := s.linksPath()
+	if p == "" {
+		return nil // no data directory granted: links live until the process ends
+	}
+	data, _ := json.MarshalIndent(s.links, "", "  ")
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
+}
+
+// -------------------------------------------------------------- jobs --
+
+// startJob runs fn in the background as the one job of the module.
+func (s *server) startJob(kind string, fn func(ctx context.Context) (string, error)) *fault.Fault {
+	s.mu.Lock()
+	if s.job.Running {
+		s.mu.Unlock()
+		return Busy.New("a " + s.job.Kind + " is running")
+	}
+	ctx, cancel := context.WithCancel(s.ctx)
+	s.jobStop = cancel
+	s.job = job{Kind: kind, Running: true, Started: time.Now(), Seq: s.job.Seq + 1}
+	seq := s.job.Seq
+	s.mu.Unlock()
+
+	go func() {
+		defer cancel()
+		msg, err := fn(ctx)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.job.Seq != seq {
+			return
+		}
+		s.job.Running = false
+		s.job.Finished = time.Now()
+		s.job.Message = msg
+		if err != nil {
+			if errors.Is(err, context.Canceled) {
+				s.job.Error = "cancelled"
+			} else {
+				s.job.Error = err.Error()
+			}
+		}
+		s.jobStop = nil
+	}()
+	return nil
+}
+
+// askPIN is called by the BlueZ agent when the Flipper shows its PIN; it waits
+// for POST /ble/pin.
+func (s *server) askPIN(ctx context.Context) (uint32, error) {
+	ch := make(chan uint32, 1)
+	s.mu.Lock()
+	s.pinCh, s.pinWant = ch, true
+	s.status = "enter the PIN shown on the Flipper"
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.pinCh, s.pinWant = nil, false
+		s.status = "pairing"
+		s.mu.Unlock()
+	}()
+	select {
+	case pin := <-ch:
+		return pin, nil
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
+}
+
+func (s *server) needDevice() (device, *fault.Fault) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.dev == nil {
+		return nil, NotConnected.New("connect the Flipper first")
+	}
+	return s.dev, nil
+}
+
+// connect opens target ("usb:<port>" or "ble:<address>") and starts the app.
+func (s *server) connect(target string) error {
+	kind, addr, ok := strings.Cut(target, ":")
+	if !ok || addr == "" || (kind != "usb" && kind != "ble") {
+		return fmt.Errorf("connection target %q is neither usb:<port> nor ble:<address>", target)
+	}
+	s.mu.Lock()
+	old := s.dev
+	s.dev = nil
+	appPath := s.settings.AppPath
+	s.status = "connecting"
+	s.mu.Unlock()
+	if old != nil {
+		old.Close()
+	}
+
+	ctx, cancel := context.WithTimeout(s.ctx, connectTimeout)
+	defer cancel()
+	dev, err := openDevice(ctx, kind, addr, appPath, func(status string) {
+		s.mu.Lock()
+		s.status = status
+		s.mu.Unlock()
+	}, func() {
+		s.mu.Lock()
+		s.dev = nil
+		s.status = "disconnected"
+		s.mu.Unlock()
+	})
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err != nil {
+		s.status = "not connected"
+		return err
+	}
+	if s.closed {
+		dev.Close()
+		return errors.New("the module is stopping")
+	}
+	s.dev = dev
+	s.target = target
+	s.status = "connected"
+	s.links.Last = target
+	_ = s.saveLinksLocked()
+	return nil
+}
+
+// ------------------------------------------------------------- views --
+
+func (s *server) tagView() map[string]any {
+	t := s.tag
+	if t == nil {
+		return nil
+	}
+	v := map[string]any{"source": t.Source, "block_count": t.BlockCount, "block_size": t.BlockSize}
+	if len(t.UID) > 0 {
+		v["uid"] = strings.ToUpper(hex.EncodeToString(t.UID))
+	}
+	if t.Image != nil {
+		v["size"] = len(t.Image)
+		v["decoded"] = opt.Decode(t.Image)
+	} else {
+		v["decoded"] = map[string]any{"ok": true, "main": map[string]any{"material_class": "FFF"}, "aux": map[string]any{}, "regions": map[string]any{}}
+	}
+	return v
+}
+
+func (s *server) stateView() map[string]any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := map[string]any{
+		"connected":  s.dev != nil,
+		"status":     s.status,
+		"job":        s.job,
+		"tag":        s.tagView(),
+		"app_path":   s.settings.AppPath,
+		"persistent": s.dataDir != "",
+		"can_pair":   flipper.CanPair,
+		"pin_wanted": s.pinWant,
+	}
+	if s.dev != nil {
+		st["transport"] = s.dev.Name()
+		st["app_version"] = s.dev.AppVersion()
+	}
+	if s.target != "" {
+		st["target"] = s.target
+	} else if s.links.Last != "" {
+		st["target"] = s.links.Last
+	}
+	return st
+}
+
+// ------------------------------------------------------------ routes --
+
+type fields struct {
+	Main         map[string]any `json:"main"`
+	Aux          map[string]any `json:"aux"`
+	SameTagOnly  bool           `json:"same_tag_only"`
+	Type         string         `json:"type"`
+	Port         string         `json:"port"`
+	Address      string         `json:"address"`
+	Name         string         `json:"name"`
+	Data         string         `json:"data"`
+	SpoolID      int64          `json:"spool_id"`
+	PIN          string         `json:"pin"`
+}
+
+func readBody(r *http.Request) (fields, *fault.Fault) {
+	var f fields
+	if r.ContentLength == 0 {
+		return f, nil
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20))
+	if err := dec.Decode(&f); err != nil {
+		return f, BadRequest.New("the body is not valid JSON").With(fault.StringParam("reason", err.Error()))
+	}
+	return f, nil
+}
+
+// encodeLocked builds the image the editor's fields describe on top of the
+// current tag (its layout and unknown fields are kept).
+func (s *server) encodeLocked(f fields) ([]byte, *fault.Fault) {
+	var base []byte
+	bc, bs := 80, 4
+	if s.tag != nil {
+		base = s.tag.Image
+		if s.tag.BlockCount > 0 {
+			bc, bs = s.tag.BlockCount, s.tag.BlockSize
+		}
+	}
+	main := f.Main
+	if main == nil {
+		main = map[string]any{}
+	}
+	img, err := opt.Encode(base, main, f.Aux, bc, bs)
+	if err != nil {
+		return nil, EncodeFailed.New("the fields cannot be encoded").With(fault.StringParam("reason", err.Error()))
+	}
+	return img, nil
+}
+
+func (s *server) routes() http.Handler {
+	mux := http.NewServeMux()
+	handle := func(pattern string, fn func(w http.ResponseWriter, r *http.Request) *fault.Fault) {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			if f := fn(w, r); f != nil {
+				refuse(w, r, f)
+			}
+		})
+	}
+	state := func(w http.ResponseWriter) *fault.Fault {
+		answer(w, http.StatusOK, s.stateView())
+		return nil
+	}
+
+	handle("GET /status", func(w http.ResponseWriter, _ *http.Request) *fault.Fault { return state(w) })
+
+	handle("GET /schema", func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
+		answer(w, http.StatusOK, opt.Schema())
+		return nil
+	})
+
+	handle("GET /ports", func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
+		ports, err := listPorts()
+		if err != nil {
+			return DeviceFailed.New("cannot list serial ports").With(fault.StringParam("reason", err.Error()))
+		}
+		answer(w, http.StatusOK, map[string]any{"ports": ports})
+		return nil
+	})
+
+	handle("GET /ble/devices", func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+		devices, err := scanBLE(r.Context(), 5*time.Second)
+		if err != nil {
+			return DeviceFailed.New("Bluetooth scan failed").With(fault.StringParam("reason", err.Error()))
+		}
+		answer(w, http.StatusOK, map[string]any{"devices": devices})
+		return nil
+	})
+
+	handle("POST /connect", func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+		f, bad := readBody(r)
+		if bad != nil {
+			return bad
+		}
+		target := ""
+		switch f.Type {
+		case "usb":
+			target = "usb:" + f.Port
+		case "ble":
+			target = "ble:" + f.Address
+		}
+		if target == "" || strings.HasSuffix(target, ":") {
+			return BadRequest.New("choose a port or a Bluetooth device").With(fault.StringParam("reason", "type, port or address missing"))
+		}
+		if j := s.startJob("connect", func(context.Context) (string, error) {
+			if err := s.connect(target); err != nil {
+				return "", err
+			}
+			return "connected", nil
+		}); j != nil {
+			return j
+		}
+		return state(w)
+	})
+
+	handle("POST /ble/pair", func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+		f, bad := readBody(r)
+		if bad != nil {
+			return bad
+		}
+		if f.Address == "" {
+			return BadRequest.New("choose a Bluetooth device").With(fault.StringParam("reason", "address missing"))
+		}
+		if !flipper.CanPair {
+			return DeviceFailed.New("pairing is done by the operating system here").With(fault.StringParam("reason", "pair the Flipper in the system's Bluetooth settings"))
+		}
+		addr := f.Address
+		if j := s.startJob("pair", func(ctx context.Context) (string, error) {
+			s.mu.Lock()
+			old := s.dev
+			s.dev = nil
+			s.status = "pairing"
+			s.mu.Unlock()
+			if old != nil {
+				old.Close()
+			}
+			pctx, cancel := context.WithTimeout(ctx, pairTimeout)
+			defer cancel()
+			err := flipper.PairBLE(pctx, addr, s.askPIN)
+			if err != nil {
+				s.mu.Lock()
+				s.status = "not connected"
+				s.mu.Unlock()
+				return "", err
+			}
+			if err := s.connect("ble:" + addr); err != nil {
+				return "", fmt.Errorf("paired, but connecting failed: %w", err)
+			}
+			return "paired and connected", nil
+		}); j != nil {
+			return j
+		}
+		return state(w)
+	})
+
+	handle("POST /ble/pin", func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+		f, bad := readBody(r)
+		if bad != nil {
+			return bad
+		}
+		pin, err := strconv.ParseUint(strings.TrimSpace(f.PIN), 10, 32)
+		if err != nil || pin > 999999 {
+			return BadRequest.New("the PIN has six digits").With(fault.StringParam("reason", "pin is not a number of up to six digits"))
+		}
+		s.mu.Lock()
+		ch, want := s.pinCh, s.pinWant
+		s.mu.Unlock()
+		if !want || ch == nil {
+			return BadRequest.New("no pairing waits for a PIN").With(fault.StringParam("reason", "start pairing first"))
+		}
+		select {
+		case ch <- uint32(pin):
+		default:
+		}
+		return state(w)
+	})
+
+	handle("POST /disconnect", func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
+		s.mu.Lock()
+		dev := s.dev
+		s.dev = nil
+		s.target = ""
+		s.status = "not connected"
+		if s.jobStop != nil {
+			s.jobStop()
+		}
+		s.mu.Unlock()
+		if dev != nil {
+			dev.Close()
+		}
+		return state(w)
+	})
+
+	handle("POST /read", func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
+		dev, f := s.needDevice()
+		if f != nil {
+			return f
+		}
+		if j := s.startJob("read", func(ctx context.Context) (string, error) {
+			ctx, cancel := context.WithTimeout(ctx, tagTimeout)
+			defer cancel()
+			t, err := dev.ReadTag(ctx)
+			if err != nil {
+				if ctx.Err() == context.DeadlineExceeded {
+					return "", errors.New("no tag was held to the Flipper in time")
+				}
+				return "", err
+			}
+			s.mu.Lock()
+			s.tag = t
+			s.mu.Unlock()
+			return "read", nil
+		}); j != nil {
+			return j
+		}
+		return state(w)
+	})
+
+	handle("POST /write", func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+		dev, f := s.needDevice()
+		if f != nil {
+			return f
+		}
+		body, bad := readBody(r)
+		if bad != nil {
+			return bad
+		}
+		s.mu.Lock()
+		img, enc := s.encodeLocked(body)
+		var uid []byte
+		if body.SameTagOnly && s.tag != nil && s.tag.Source == "tag" {
+			uid = s.tag.UID
+		}
+		bc, bs := 80, 4
+		if s.tag != nil && s.tag.BlockCount > 0 {
+			bc, bs = s.tag.BlockCount, s.tag.BlockSize
+		}
+		s.mu.Unlock()
+		if enc != nil {
+			return enc
+		}
+		if j := s.startJob("write", func(ctx context.Context) (string, error) {
+			ctx, cancel := context.WithTimeout(ctx, tagTimeout)
+			defer cancel()
+			gotUID, written, msg, err := dev.WriteTag(ctx, img, uid)
+			if err != nil {
+				if ctx.Err() == context.DeadlineExceeded {
+					return "", errors.New("no tag was held to the Flipper in time")
+				}
+				return "", err
+			}
+			s.mu.Lock()
+			s.tag = &tagState{Source: "tag", Image: img, UID: gotUID, BlockCount: bc, BlockSize: bs}
+			s.mu.Unlock()
+			if msg == "" {
+				msg = fmt.Sprintf("%d blocks written", written)
+			}
+			return msg, nil
+		}); j != nil {
+			return j
+		}
+		return state(w)
+	})
+
+	handle("POST /cancel", func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
+		s.mu.Lock()
+		stop := s.jobStop
+		dev := s.dev
+		s.mu.Unlock()
+		if dev != nil {
+			dev.Cancel()
+		}
+		if stop != nil {
+			stop()
+		}
+		return state(w)
+	})
+
+	handle("POST /new", func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
+		s.mu.Lock()
+		s.tag = &tagState{Source: "new", BlockCount: 80, BlockSize: 4}
+		s.mu.Unlock()
+		return state(w)
+	})
+
+	handle("POST /import", func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+		body, bad := readBody(r)
+		if bad != nil {
+			return bad
+		}
+		raw, err := base64.StdEncoding.DecodeString(body.Data)
+		if err != nil {
+			return BadRequest.New("data is not base64").With(fault.StringParam("reason", err.Error()))
+		}
+		t := &tagState{Source: "file"}
+		if strings.HasSuffix(strings.ToLower(body.Name), ".nfc") {
+			d, err := opt.ParseFlipperNFC(string(raw))
+			if err != nil {
+				return BadRequest.New("not a Flipper NFC file").With(fault.StringParam("reason", err.Error()))
+			}
+			t.Image, t.UID, t.BlockCount, t.BlockSize = d.Memory, d.UID, d.BlockCount, d.BlockSize
+		} else {
+			t.Image, t.BlockCount, t.BlockSize = raw, max(1, len(raw)/4), 4
+		}
+		s.mu.Lock()
+		s.tag = t
+		s.mu.Unlock()
+		return state(w)
+	})
+
+	handle("POST /encode", func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+		body, bad := readBody(r)
+		if bad != nil {
+			return bad
+		}
+		s.mu.Lock()
+		img, enc := s.encodeLocked(body)
+		s.mu.Unlock()
+		if enc != nil {
+			return enc
+		}
+		d := opt.Decode(img)
+		answer(w, http.StatusOK, map[string]any{
+			"image":   base64.StdEncoding.EncodeToString(img),
+			"decoded": d,
+		})
+		return nil
+	})
+
+	handle("POST /uuids", func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+		body, bad := readBody(r)
+		if bad != nil {
+			return bad
+		}
+		s.mu.Lock()
+		var uid []byte
+		if s.tag != nil {
+			uid = s.tag.UID
+		}
+		s.mu.Unlock()
+		answer(w, http.StatusOK, map[string]any{"uuids": opt.DeriveUUIDs(body.Main, uid)})
+		return nil
+	})
+
+	handle("GET /links", func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		answer(w, http.StatusOK, map[string]any{"links": s.links.Links})
+		return nil
+	})
+
+	handle("PUT /links/{key}", func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+		body, bad := readBody(r)
+		if bad != nil {
+			return bad
+		}
+		key := strings.ToLower(r.PathValue("key"))
+		if key == "" || body.SpoolID <= 0 {
+			return BadRequest.New("key and spool_id are needed").With(fault.StringParam("reason", "missing key or spool_id"))
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		l := link{SpoolID: body.SpoolID, Updated: time.Now().UTC()}
+		s.links.Links[key] = l
+		if err := s.saveLinksLocked(); err != nil {
+			return DeviceFailed.New("cannot save the link").With(fault.StringParam("reason", err.Error()))
+		}
+		answer(w, http.StatusOK, l)
+		return nil
+	})
+
+	handle("DELETE /links/{key}", func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.links.Links, strings.ToLower(r.PathValue("key")))
+		_ = s.saveLinksLocked()
+		answer(w, http.StatusOK, map[string]any{})
+		return nil
+	})
+
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		refuse(w, r, RouteNotFound.New("this module serves no route at "+r.URL.Path).
+			With(fault.StringParam("path", r.URL.Path)))
+	})
+	return mux
+}

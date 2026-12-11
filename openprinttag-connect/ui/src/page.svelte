@@ -1,0 +1,668 @@
+<script lang="ts">
+  import { describeFault, type FaultText } from '@prusa/connect-ui/i18n';
+  import {
+    Alert,
+    AlertDescription,
+    Badge,
+    Button,
+    Card,
+    CardContent,
+    CardHeader,
+    CardTitle,
+    FaultAlert,
+    PageHeader,
+  } from '@prusa/connect-ui/primitives';
+
+  import {
+    apiOn,
+    type BleDevice,
+    type Decoded,
+    type FieldDef,
+    type Port,
+    type Schema,
+    type Spool,
+    type State,
+    type Values,
+  } from './api';
+  import FieldInput from './field-input.svelte';
+  import { heldHost } from './host';
+
+  const host = heldHost();
+  const t = host.t;
+  const api = apiOn(host);
+
+  const GROUPS: [string, string[]][] = [
+    ['material', ['material_class', 'material_type', 'material_name', 'brand_name', 'material_abbreviation']],
+    ['color', ['primary_color', 'primary_color_ral', 'primary_color_lab', 'transmission_distance',
+      'secondary_color_0', 'secondary_color_1', 'secondary_color_2', 'secondary_color_3', 'secondary_color_4']],
+    ['tags', ['tags']],
+    ['weight', ['nominal_netto_full_weight', 'actual_netto_full_weight', 'empty_container_weight',
+      'nominal_full_length', 'actual_full_length', 'density', 'filament_diameter', 'min_nozzle_diameter']],
+    ['temps', ['min_print_temperature', 'max_print_temperature', 'preheat_temperature', 'min_bed_temperature',
+      'max_bed_temperature', 'min_chamber_temperature', 'max_chamber_temperature', 'chamber_temperature',
+      'drying_temperature', 'drying_time', 'hardness_shore_a', 'hardness_shore_d']],
+    ['spool', ['container_width', 'container_outer_diameter', 'container_inner_diameter', 'container_hole_diameter']],
+    ['origin', ['manufactured_date', 'expiration_date', 'gtin', 'country_of_origin', 'certifications', 'write_protection']],
+    ['ids', ['brand_specific_instance_id', 'brand_specific_package_id', 'brand_specific_material_id',
+      'brand_uuid', 'material_uuid', 'package_uuid', 'instance_uuid']],
+    ['resin', ['viscosity_18c', 'viscosity_25c', 'viscosity_40c', 'viscosity_60c', 'container_volumetric_capacity', 'cure_wavelength']],
+  ];
+
+  let schema = $state<Schema | undefined>();
+  let st = $state<State | undefined>();
+  let fault = $state<FaultText | undefined>();
+  let notice = $state<{ text: string; bad?: boolean } | undefined>();
+
+  let mode = $state<'usb' | 'ble'>('usb');
+  let ports = $state<Port[]>([]);
+  let port = $state('');
+  let bles = $state<BleDevice[]>([]);
+  let bleAddr = $state('');
+  let scanning = $state(false);
+  let sameTag = $state(true);
+
+  let main = $state<Values>({});
+  let aux = $state<Values>({});
+  let preview = $state<Decoded | undefined>();
+  let loaded = false;
+
+  let spools = $state<Spool[] | undefined>();
+  let materialsMissing = $state(false);
+  let links = $state<Record<string, { spool_id: number }>>({});
+  let pickSpool = $state('');
+
+  const say = (text: string, bad = false) => {
+    notice = { text, bad };
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const failed = (thrown: unknown) => {
+    if (!host.signal.aborted) fault = describeFault(thrown);
+  };
+
+  // ------------------------------------------------------------ loading --
+  const loadTag = (s: State) => {
+    const d = s.tag?.decoded;
+    main = structuredClone(d?.ok ? (d.main ?? {}) : { material_class: 'FFF' });
+    aux = structuredClone(d?.ok ? (d.aux ?? {}) : {});
+    preview = d;
+  };
+
+  const refresh = async () => {
+    try {
+      const s = await api.state(host.signal);
+      const prev = st;
+      const finished = !!prev?.job.running && !s.job.running && s.job.seq === prev.job.seq;
+      st = s;
+      // The editor takes the tag once at the start and after every good read;
+      // after a write it keeps what the person typed.
+      if (s.tag && (!loaded || (finished && s.job.kind === 'read' && !s.job.error))) {
+        loadTag(s);
+        loaded = true;
+      }
+      if (finished) {
+        if (s.job.error) say(t('openprinttag.tag.failed', { kind: s.job.kind, error: s.job.error }), true);
+        else if (s.job.kind === 'read') say(t(s.tag?.decoded.ok ? 'openprinttag.tag.readOk' : 'openprinttag.tag.blank'));
+        else if (s.job.kind === 'pair') say(t('openprinttag.conn.paired'));
+        else if (s.job.message) say(s.job.message);
+      }
+    } catch (thrown) {
+      failed(thrown);
+    }
+  };
+
+  $effect(() => {
+    api.schema().then((s) => (schema = s), failed);
+    api.ports().then((r) => {
+      ports = r.ports;
+      port = r.ports.find((p) => p.flipper)?.port ?? r.ports[0]?.port ?? '';
+    }, failed);
+    loadMaterials();
+    void refresh();
+    const timer = setInterval(() => void refresh(), 1000);
+    host.signal.addEventListener('abort', () => clearInterval(timer), { once: true });
+    return () => clearInterval(timer);
+  });
+
+  const loadMaterials = () => {
+    api.spools().then(
+      (list) => {
+        spools = list.filter((s) => !s.archived_at);
+        materialsMissing = false;
+      },
+      () => (materialsMissing = true),
+    );
+    api.links().then((r) => (links = r.links), failed);
+  };
+
+  // --------------------------------------------------------- connection --
+  const scan = async () => {
+    scanning = true;
+    try {
+      bles = (await api.scan()).devices;
+      bleAddr = bles.find((d) => d.flipper)?.address ?? bles[0]?.address ?? '';
+    } catch (thrown) {
+      failed(thrown);
+    }
+    scanning = false;
+  };
+  const act = async (fn: () => Promise<State>) => {
+    fault = undefined;
+    notice = undefined;
+    try {
+      st = await fn();
+    } catch (thrown) {
+      failed(thrown);
+    }
+  };
+  let pin = $state('');
+  const pair = () => {
+    pin = '';
+    act(() => api.pair(bleAddr));
+  };
+  const sendPin = () => act(() => api.sendPin(pin));
+  const connect = () =>
+    act(() => api.connect(mode === 'usb' ? { type: 'usb', port } : { type: 'ble', address: bleAddr }));
+
+  // --------------------------------------------------------------- editor --
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const changed = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      api.encode({ main, aux }).then(
+        (r) => {
+          preview = r.decoded;
+          fault = undefined;
+        },
+        failed,
+      );
+    }, 350);
+  };
+
+  const byName = $derived(Object.fromEntries((schema?.main ?? []).map((f) => [f.name, f])));
+  const grouped = $derived.by(() => {
+    if (!schema) return [] as [string, FieldDef[]][];
+    const used = new Set<string>();
+    const out: [string, FieldDef[]][] = [];
+    const sla = main.material_class === 'SLA';
+    const visible = (f: FieldDef) =>
+      main[f.name] !== undefined || !((f.category === 'sla' && !sla) || (f.category === 'fff' && sla));
+    for (const [key, names] of GROUPS) {
+      const defs = names.map((n) => byName[n]).filter((f): f is FieldDef => !!f);
+      defs.forEach((f) => used.add(f.name));
+      const shown = defs.filter(visible);
+      if (shown.length) out.push([key, shown]);
+    }
+    const rest = schema.main.filter((f) => !used.has(f.name) && visible(f));
+    if (rest.length) out.push(['more', rest]);
+    return out;
+  });
+
+  const applyDefaults = () => {
+    const type = byName.material_type?.items?.find((i) => i.name === main.material_type);
+    let n = 0;
+    for (const [k, v] of Object.entries(type?.defaults ?? {})) {
+      if (main[k] === undefined && byName[k]) {
+        main[k] = v;
+        n++;
+      }
+    }
+    say(t('openprinttag.edit.defaultsDone', { n }));
+    changed();
+  };
+
+  const deriveUuids = async () => {
+    try {
+      const { uuids } = await api.uuids(main);
+      let n = 0;
+      for (const [k, v] of Object.entries(uuids)) {
+        if (main[k] === undefined && byName[k]) {
+          main[k] = v;
+          n++;
+        }
+      }
+      say(t('openprinttag.edit.uuidsDone', { n }));
+      changed();
+    } catch (thrown) {
+      failed(thrown);
+    }
+  };
+
+  const importFile = async (file: File) => {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let bin = '';
+    bytes.forEach((b) => (bin += String.fromCharCode(b)));
+    await act(() => api.importFile(file.name, btoa(bin)));
+    if (st?.tag) {
+      loadTag(st);
+    }
+  };
+
+  const exportBin = async () => {
+    try {
+      const { image } = await api.encode({ main, aux });
+      const a = document.createElement('a');
+      a.href = `data:application/octet-stream;base64,${image}`;
+      a.download = `${String(main.material_name ?? 'openprinttag').replace(/[^\w.-]+/g, '_')}.bin`;
+      a.click();
+    } catch (thrown) {
+      failed(thrown);
+    }
+  };
+
+  const startNew = async () => {
+    await act(() => api.newData());
+    if (st?.tag) {
+      loadTag(st);
+    }
+  };
+
+  // ------------------------------------------------------------ summary --
+  const remaining = $derived.by(() => {
+    const full = (main.actual_netto_full_weight ?? main.nominal_netto_full_weight) as number | undefined;
+    if (full === undefined) return undefined;
+    return Math.round((full - Number(aux.consumed_weight ?? 0)) * 10) / 10;
+  });
+  const swatch = $derived(typeof main.primary_color === 'string' ? main.primary_color : 'transparent');
+  const missing = $derived(
+    (preview?.validation?.warnings ?? [])
+      .filter((w) => w.includes('recommended'))
+      .map((w) => /'(.+?)'/.exec(w)?.[1])
+      .filter((n): n is string => !!n),
+  );
+  const pct = (r?: { size: number; used_size: number }) => (r ? Math.min(100, Math.round((100 * r.used_size) / r.size)) : 0);
+
+  // ----------------------------------------------------------- materials --
+  const linkKey = $derived.by(() => {
+    if (typeof main.instance_uuid === 'string' && main.instance_uuid) return main.instance_uuid.toLowerCase();
+    if (st?.tag?.uid && st.tag.source === 'tag') return `uid-${st.tag.uid.toLowerCase()}`;
+    return undefined;
+  });
+  const linked = $derived(linkKey ? links[linkKey] : undefined);
+  const linkedSpool = $derived(linked ? spools?.find((s) => s.id === linked.spool_id) : undefined);
+
+  // The tag's fields in the shape Materials keeps a custom material in.
+  const customMaterial = (): Values => {
+    const out: Values = {
+      name: String(main.material_name ?? main.material_type ?? 'OpenPrintTag'),
+      class: String(main.material_class ?? 'FFF'),
+    };
+    const num = (k: string) => (typeof main[k] === 'number' ? (main[k] as number) : undefined);
+    const put = (k: string, v: unknown) => {
+      if (v !== undefined && v !== null && v !== '') out[k] = v;
+    };
+    const int = (v?: number) => (v === undefined ? undefined : Math.round(v));
+    put('brand_name', main.brand_name);
+    put('type', main.material_type);
+    put('abbreviation', main.material_abbreviation);
+    put('color_rgba', main.primary_color);
+    put('diameter_um', int(num('filament_diameter') !== undefined ? num('filament_diameter')! * 1000 : undefined));
+    put('density', num('density'));
+    put('min_print_temp', int(num('min_print_temperature')));
+    put('max_print_temp', int(num('max_print_temperature')));
+    put('preheat_temp', int(num('preheat_temperature')));
+    put('min_bed_temp', int(num('min_bed_temperature')));
+    put('max_bed_temp', int(num('max_bed_temperature')));
+    put('chamber_temp', int(num('chamber_temperature')));
+    put('min_chamber_temp', int(num('min_chamber_temperature')));
+    put('max_chamber_temp', int(num('max_chamber_temperature')));
+    put('drying_temp', int(num('drying_temperature')));
+    put('drying_time_min', int(num('drying_time')));
+    put('min_nozzle_diameter', num('min_nozzle_diameter'));
+    put('transmission_distance', num('transmission_distance'));
+    put('hardness_shore_a', num('hardness_shore_a'));
+    put('hardness_shore_d', num('hardness_shore_d'));
+    put('ral_code', main.primary_color_ral);
+    const second = [0, 1, 2, 3, 4].map((i) => main[`secondary_color_${i}`]).filter((c) => typeof c === 'string');
+    if (second.length) out.secondary_colors = second;
+    const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
+    if (strs(main.certifications).length) out.certifications = strs(main.certifications);
+    if (strs(main.tags).length) out.tags = strs(main.tags);
+    return out;
+  };
+
+  const addSpool = async () => {
+    if (!linkKey) return say(t('openprinttag.mat.noKey'), true);
+    try {
+      let uuid = typeof main.material_uuid === 'string' ? main.material_uuid : '';
+      if (!uuid) uuid = (await api.uuids(main)).uuids.material_uuid ?? '';
+      let custom = false;
+      try {
+        if (!uuid) throw new Error('no uuid');
+        await api.material(uuid);
+      } catch {
+        // Not in the catalogue: keep the tag's material as a custom material.
+        uuid = (await api.createMaterial(customMaterial())).uuid;
+        custom = true;
+      }
+      const full = (main.actual_netto_full_weight ?? main.nominal_netto_full_weight) as number | undefined;
+      const draft: Values = { material_uuid: uuid, quantity: 1 };
+      if (!custom && typeof main.package_uuid === 'string') draft.package_uuid = main.package_uuid;
+      if (full !== undefined) draft.full_weight_g = full;
+      if (typeof main.empty_container_weight === 'number') draft.empty_weight_g = main.empty_container_weight;
+      if (typeof main.actual_full_length === 'number') draft.length_mm = Math.round(main.actual_full_length);
+      if (remaining !== undefined) draft.remaining_weight_g = Math.max(0, remaining);
+      const added = await api.addSpool(draft);
+      const id = added.ids[0];
+      if (id === undefined) return;
+      await api.putLink(linkKey, id);
+      say(t('openprinttag.mat.added', { id }));
+      loadMaterials();
+    } catch (thrown) {
+      failed(thrown);
+    }
+  };
+
+  const linkTo = async () => {
+    if (!linkKey || !pickSpool) return say(t('openprinttag.mat.noKey'), true);
+    try {
+      await api.putLink(linkKey, Number(pickSpool));
+      loadMaterials();
+    } catch (thrown) {
+      failed(thrown);
+    }
+  };
+
+  const unlink = async () => {
+    if (!linkKey) return;
+    try {
+      await api.deleteLink(linkKey);
+      loadMaterials();
+    } catch (thrown) {
+      failed(thrown);
+    }
+  };
+
+  const syncRemaining = async () => {
+    if (!linked || remaining === undefined) return;
+    try {
+      await api.patchSpool(linked.spool_id, { remaining_weight_g: Math.max(0, remaining) });
+      say(t('openprinttag.mat.synced'));
+      loadMaterials();
+    } catch (thrown) {
+      failed(thrown);
+    }
+  };
+
+  // Fills the editor with what Materials knows of a spool, ready to write.
+  const fillFromSpool = () => {
+    const s = spools?.find((x) => x.id === Number(pickSpool));
+    if (!s) return;
+    const next: Values = { ...main };
+    const put = (k: string, v: unknown) => {
+      if (v !== undefined && v !== null && v !== '' && byName[k]) next[k] = v;
+    };
+    put('material_class', s.class || 'FFF');
+    put('material_type', s.type);
+    put('material_name', s.material_name);
+    put('brand_name', s.brand_name);
+    if (s.color_rgba) {
+      const c = s.color_rgba.replace(/^#?/, '#').toLowerCase();
+      put('primary_color', c.length === 7 ? `${c}ff` : c);
+    }
+    put('density', s.density);
+    if (s.diameter_um) put('filament_diameter', s.diameter_um / 1000);
+    put('actual_netto_full_weight', s.full_weight_g);
+    put('empty_container_weight', s.empty_weight_g);
+    put('actual_full_length', s.length_mm);
+    if (/^[0-9a-f-]{36}$/i.test(s.material_uuid)) put('material_uuid', s.material_uuid);
+    if (s.package_uuid && /^[0-9a-f-]{36}$/i.test(s.package_uuid)) put('package_uuid', s.package_uuid);
+    main = next;
+    if (s.full_weight_g !== undefined && s.remaining_weight_g !== undefined) {
+      aux = { ...aux, consumed_weight: Math.max(0, Math.round((s.full_weight_g - s.remaining_weight_g) * 10) / 10) };
+    }
+    say(t('openprinttag.mat.filled', { id: s.id }));
+    changed();
+  };
+
+  const writeTag = async () => {
+    await act(() => api.write({ main, aux }, sameTag));
+  };
+
+  // After a write the editor keeps its data; link the written tag when a
+  // spool was picked and the tag had no link yet.
+  const busy = $derived(!!st?.job.running);
+  const holdText = $derived(st?.job.running && (st.job.kind === 'read' || st.job.kind === 'write'));
+</script>
+
+<div class="flex flex-col gap-4">
+  <PageHeader title={t('openprinttag.page.title')} />
+
+  {#if fault}<FaultAlert {fault} />{/if}
+  {#if notice}
+    <Alert variant={notice.bad ? 'destructive' : 'success'}><AlertDescription>{notice.text}</AlertDescription></Alert>
+  {/if}
+
+  <div class="grid gap-4 lg:grid-cols-[320px_1fr]">
+    <div class="flex flex-col gap-4">
+      <!-- connection -->
+      <Card>
+        <CardHeader>
+          <CardTitle class="flex items-center justify-between gap-2">
+            {t('openprinttag.conn.title')}
+            {#if st?.connected}
+              <Badge variant="success">{t('openprinttag.conn.connected', { transport: st.transport ?? '' })}</Badge>
+            {:else}
+              <Badge variant="outline">{t('openprinttag.conn.disconnected')}</Badge>
+            {/if}
+          </CardTitle>
+        </CardHeader>
+        <CardContent class="flex flex-col gap-3">
+          <div class="grid grid-cols-2 gap-1 rounded-md border p-1">
+            <Button size="sm" variant={mode === 'usb' ? 'default' : 'ghost'} onclick={() => (mode = 'usb')}>{t('openprinttag.conn.usb')}</Button>
+            <Button size="sm" variant={mode === 'ble' ? 'default' : 'ghost'} onclick={() => (mode = 'ble')}>{t('openprinttag.conn.ble')}</Button>
+          </div>
+          {#if mode === 'usb'}
+            <label class="text-xs text-muted-foreground" for="opt-port">{t('openprinttag.conn.port')}</label>
+            <div class="flex gap-2">
+              <select id="opt-port" class="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm" bind:value={port}>
+                {#each ports as p (p.port)}
+                  <option value={p.port}>{p.port}{p.flipper ? ' · Flipper' : ` · ${p.description}`}</option>
+                {:else}
+                  <option value="">{t('openprinttag.conn.none')}</option>
+                {/each}
+              </select>
+              <Button size="sm" variant="secondary" onclick={() => api.ports().then((r) => (ports = r.ports), failed)}>{t('openprinttag.conn.refresh')}</Button>
+            </div>
+          {:else}
+            <label class="text-xs text-muted-foreground" for="opt-ble">{t('openprinttag.conn.device')}</label>
+            <div class="flex gap-2">
+              <select id="opt-ble" class="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm" bind:value={bleAddr}>
+                {#each bles as d (d.address)}
+                  <option value={d.address}>{d.name}{d.flipper ? ' ★' : ''} ({d.rssi ?? '?'} dBm)</option>
+                {:else}
+                  <option value="">{t('openprinttag.conn.none')}</option>
+                {/each}
+              </select>
+              <Button size="sm" variant="secondary" pending={scanning} onclick={scan}>{scanning ? t('openprinttag.conn.scanning') : t('openprinttag.conn.scan')}</Button>
+            </div>
+            {#if st?.can_pair}
+              <p class="text-xs text-muted-foreground">{t('openprinttag.conn.bleHintPair')}</p>
+              {#if st.pin_wanted}
+                <p class="text-xs font-medium">{t('openprinttag.conn.pin')}</p>
+                <form class="flex gap-2" onsubmit={(e) => { e.preventDefault(); sendPin(); }}>
+                  <input
+                    class="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-lg tracking-widest"
+                    inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"
+                    aria-label={t('openprinttag.conn.pin')} bind:value={pin} />
+                  <Button type="submit" disabled={pin.length === 0}>{t('openprinttag.conn.pinSend')}</Button>
+                </form>
+              {:else if busy && st.job.kind === 'pair'}
+                <p class="text-xs">{t('openprinttag.conn.pairing')}</p>
+              {/if}
+            {:else}
+              <p class="text-xs text-muted-foreground">{t('openprinttag.conn.bleHint')}</p>
+            {/if}
+          {/if}
+          <div class="flex gap-2">
+            <Button pending={busy && st?.job.kind === 'connect'} disabled={busy} onclick={connect}>{t('openprinttag.conn.connect')}</Button>
+            {#if mode === 'ble' && st?.can_pair}
+              <Button variant="secondary" pending={busy && st?.job.kind === 'pair'} disabled={busy || !bleAddr} onclick={pair}>{t('openprinttag.conn.pair')}</Button>
+            {/if}
+            <Button variant="secondary" disabled={!st?.connected} onclick={() => act(api.disconnect)}>{t('openprinttag.conn.disconnect')}</Button>
+          </div>
+          {#if st?.status && !st.connected}<p class="text-xs text-muted-foreground">{st.status}</p>{/if}
+        </CardContent>
+      </Card>
+
+      <!-- tag actions -->
+      <Card>
+        <CardHeader><CardTitle>{t('openprinttag.tag.title')}</CardTitle></CardHeader>
+        <CardContent class="flex flex-col gap-2">
+          {#if holdText}
+            <Alert variant="info"><AlertDescription>{st?.status && st.status !== 'connected' ? st.status : t('openprinttag.tag.hold')}</AlertDescription></Alert>
+            <Button variant="secondary" onclick={() => act(api.cancel)}>{t('openprinttag.tag.cancel')}</Button>
+          {:else}
+            <Button disabled={!st?.connected || busy} onclick={() => act(api.read)}>{t('openprinttag.tag.read')}</Button>
+            <Button disabled={!st?.connected || busy || !st?.tag} onclick={writeTag}>{t('openprinttag.tag.write')}</Button>
+          {/if}
+          <label class="flex items-start gap-2 text-xs text-muted-foreground">
+            <input type="checkbox" bind:checked={sameTag} />
+            {t('openprinttag.tag.same')}
+          </label>
+          <hr class="my-1" />
+          <Button variant="secondary" onclick={startNew}>{t('openprinttag.tag.new')}</Button>
+          <label class="cursor-pointer rounded-md border px-3 py-2 text-center text-sm font-medium">
+            {t('openprinttag.tag.import')}
+            <input
+              type="file"
+              accept=".bin,.nfc"
+              class="hidden"
+              onchange={(e) => {
+                const f = e.currentTarget.files?.[0];
+                if (f) void importFile(f);
+                e.currentTarget.value = '';
+              }}
+            />
+          </label>
+          <Button variant="secondary" disabled={!st?.tag} onclick={exportBin}>{t('openprinttag.tag.export')}</Button>
+
+          {#if st?.tag}
+            <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+              <dt class="text-muted-foreground">{t('openprinttag.tag.source')}</dt>
+              <dd>{t(`openprinttag.tag.src.${st.tag.source}`)}</dd>
+              <dt class="text-muted-foreground">{t('openprinttag.tag.uid')}</dt>
+              <dd class="font-mono">{st.tag.uid ?? '–'}</dd>
+              <dt class="text-muted-foreground">{t('openprinttag.tag.size')}</dt>
+              <dd>{st.tag.size ? `${st.tag.size} B (${st.tag.block_count} × ${st.tag.block_size})` : '320 B (SLIX2)'}</dd>
+            </dl>
+            {#each [['main', preview?.regions?.main], ['aux', preview?.regions?.aux]] as const as [n, r] (n)}
+              <div class="text-xs">
+                <div class="text-muted-foreground">{t(`openprinttag.tag.${n}`)}</div>
+                <div class="my-0.5 h-2 overflow-hidden rounded-full border bg-muted">
+                  <div class={['h-full', pct(r) >= 100 ? 'bg-destructive' : 'bg-primary']} style:width="{pct(r)}%"></div>
+                </div>
+                <div>{r ? `${r.used_size} / ${r.size} B` : '–'}</div>
+              </div>
+            {/each}
+          {/if}
+        </CardContent>
+      </Card>
+
+      <!-- materials -->
+      <Card>
+        <CardHeader><CardTitle>{t('openprinttag.mat.title')}</CardTitle></CardHeader>
+        <CardContent class="flex flex-col gap-2 text-sm">
+          {#if materialsMissing}
+            <p class="text-xs text-muted-foreground">{t('openprinttag.mat.missing')}</p>
+          {:else}
+            {#if st?.tag}
+              {#if linked}
+                <p>{t('openprinttag.mat.linked', { id: linked.spool_id })}
+                  {#if linkedSpool}<span class="text-muted-foreground"> · {linkedSpool.brand_name} {linkedSpool.material_name} · {linkedSpool.remaining_weight_g ?? '?'} g</span>{/if}
+                </p>
+                <Button size="sm" disabled={remaining === undefined} onclick={syncRemaining}>{t('openprinttag.mat.sync')}</Button>
+                <Button size="sm" variant="secondary" onclick={unlink}>{t('openprinttag.mat.unlink')}</Button>
+              {:else}
+                <p class="text-xs text-muted-foreground">{t('openprinttag.mat.notLinked')}</p>
+                <Button size="sm" disabled={!linkKey} onclick={addSpool}>{t('openprinttag.mat.add')}</Button>
+              {/if}
+            {/if}
+            <select class="h-9 rounded-md border border-input bg-background px-2 text-sm" bind:value={pickSpool}>
+              <option value="">{t('openprinttag.mat.pick')}</option>
+              {#each spools ?? [] as s (s.id)}
+                <option value={String(s.id)}>#{s.id} {s.brand_name} {s.material_name} ({s.type}{s.remaining_weight_g !== undefined ? `, ${s.remaining_weight_g} g` : ''})</option>
+              {/each}
+            </select>
+            <div class="flex flex-wrap gap-2">
+              <Button size="sm" variant="secondary" disabled={!pickSpool || !st?.tag} onclick={fillFromSpool}>{t('openprinttag.mat.fromSpool')}</Button>
+              {#if st?.tag && !linked}
+                <Button size="sm" variant="secondary" disabled={!pickSpool || !linkKey} onclick={linkTo}>{t('openprinttag.mat.link')}</Button>
+              {/if}
+            </div>
+          {/if}
+        </CardContent>
+      </Card>
+    </div>
+
+    <!-- editor -->
+    <div class="flex min-w-0 flex-col gap-4">
+      {#if !st?.tag || !schema}
+        <Card>
+          <CardHeader><CardTitle>{t('openprinttag.empty.title')}</CardTitle></CardHeader>
+          <CardContent><p class="text-sm text-muted-foreground">{t('openprinttag.empty.body')}</p></CardContent>
+        </Card>
+      {:else}
+        <Card>
+          <CardContent class="flex items-center gap-4">
+            <div class="size-14 shrink-0 rounded-full border" style:background={swatch}></div>
+            <div class="min-w-0 flex-1">
+              <div class="truncate text-lg font-semibold">{main.material_name ?? t('openprinttag.tag.unnamed')}</div>
+              <div class="text-sm text-muted-foreground">{[main.brand_name, main.material_type, main.material_class].filter(Boolean).join(' · ')}</div>
+            </div>
+            <div class="text-right">
+              <div class="text-2xl font-bold">{remaining !== undefined ? `${remaining} g` : '–'}</div>
+              <div class="text-xs text-muted-foreground">{t('openprinttag.tag.remaining')}</div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {#each preview?.validation?.errors ?? [] as e (e)}
+          <Alert variant="destructive"><AlertDescription>{e}</AlertDescription></Alert>
+        {/each}
+        {#if missing.length}
+          <Alert variant="warning">
+            <AlertDescription>{t('openprinttag.edit.recommended', { list: missing.map((n) => { const k = `openprinttag.field.${n}`; const v = t(k); return v === k ? n : v; }).join(', ') })}</AlertDescription>
+          </Alert>
+        {/if}
+
+        {#each grouped as [key, defs] (key)}
+          <Card>
+            <CardHeader>
+              <CardTitle class="flex items-center justify-between gap-2">
+                {t(`openprinttag.group.${key}`)}
+                {#if key === 'material'}
+                  <Button size="sm" variant="secondary" onclick={applyDefaults}>{t('openprinttag.edit.defaults')}</Button>
+                {:else if key === 'ids'}
+                  <Button size="sm" variant="secondary" onclick={deriveUuids}>{t('openprinttag.edit.uuids')}</Button>
+                {/if}
+              </CardTitle>
+            </CardHeader>
+            <CardContent class="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-x-4 gap-y-3">
+              {#each defs as def (def.name)}
+                <FieldInput {def} values={main} categories={schema.tag_categories} onchange={changed} />
+              {/each}
+            </CardContent>
+          </Card>
+        {/each}
+
+        <Card>
+          <CardHeader><CardTitle>{t('openprinttag.group.aux')}</CardTitle></CardHeader>
+          <CardContent class="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-x-4 gap-y-3">
+            {#each schema.aux as def (def.name)}
+              <FieldInput {def} values={aux} categories={schema.tag_categories} onchange={changed} />
+            {/each}
+          </CardContent>
+        </Card>
+
+        {#if Object.keys(preview?.main_unknown ?? {}).length || Object.keys(preview?.aux_unknown ?? {}).length}
+          <Card>
+            <CardHeader><CardTitle>{t('openprinttag.edit.unknown')}</CardTitle></CardHeader>
+            <CardContent class="font-mono text-xs whitespace-pre">
+              {Object.entries({ ...preview?.main_unknown, ...preview?.aux_unknown }).map(([k, v]) => `CBOR ${k} → ${JSON.stringify(v)}`).join('\n')}
+            </CardContent>
+          </Card>
+        {/if}
+      {/if}
+    </div>
+  </div>
+</div>

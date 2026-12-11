@@ -1,0 +1,12 @@
+App(
+    appid="openprinttag",
+    name="OpenPrintTag",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="openprinttag_app",
+    requires=["gui", "storage", "dialogs", "notification"],
+    stack_size=6 * 1024,
+    fap_category="NFC",
+    fap_version="1.0",
+    fap_icon="icon.png",
+    fap_description="Read, edit and write Prusa OpenPrintTag (NFC-V / ICODE SLIX2) filament tags",
+)
