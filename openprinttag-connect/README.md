@@ -8,7 +8,7 @@
 
 An extension (module) for self-hosted **Prusa Connect** (v0.1.0-beta.3 or later). It reads, edits and
 writes OpenPrintTag NFC tags with a **Flipper Zero** attached to the Connect server – over **USB** or
-**Bluetooth**, for example on a Raspberry Pi 5.
+**Bluetooth**, for example on a Raspberry Pi 5 (see [Where it runs](#where-it-runs)).
 
 - **OpenPrintTag** page in the Connect sidebar: connect the Flipper, read a tag, edit every field,
   write it back, load `.bin` / Flipper `.nfc`, export `.bin`.
@@ -25,6 +25,17 @@ writes OpenPrintTag NFC tags with a **Flipper Zero** attached to the Connect ser
 1. Flipper Zero with Momentum firmware and the app at `/ext/apps/NFC/openprinttag.fap`
    (in the `openprinttag` folder: `ufbt launch`, or copy it with qFlipper).
 2. Prusa Connect running **directly** on the Pi (release binary or service). Docker: see below.
+
+### Where it runs
+
+The extension runs wherever Prusa Connect Local runs – a Raspberry Pi 5 is only an example. Releases
+contain programs for **Linux arm64** (Raspberry Pi 3/4/5 and other 64-bit ARM boards), **Linux amd64**
+(PCs, mini PCs, NAS, servers) and **Windows amd64**.
+
+What matters is that the Flipper is attached to **that** machine: plugged in by USB, or within Bluetooth
+range of it. The extension talks to the Flipper from the server, not from your browser. So it makes sense
+on a local device near your printers and spools – a Pi, a mini PC or the PC next to the printer –, not on a
+server in another room, a data centre or the cloud.
 
 ### Compatibility
 
@@ -187,7 +198,7 @@ tagged `v<version>` (a pre-release goes to the beta channel).
 
 Eine Erweiterung (Modul) für den selbst gehosteten **Prusa Connect** (ab v0.1.0-beta.3). Sie liest,
 bearbeitet und schreibt OpenPrintTag-NFC-Tags mit einem **Flipper Zero**, der am Connect-Server
-hängt – per **USB** oder **Bluetooth**, zum Beispiel an einem Raspberry Pi 5.
+hängt – per **USB** oder **Bluetooth**, zum Beispiel an einem Raspberry Pi 5 (siehe [Wo sie läuft](#wo-sie-läuft)).
 
 - Seite **OpenPrintTag** in der Connect-Seitenleiste: Flipper verbinden, Tag lesen, alle Felder
   bearbeiten, auf den Tag schreiben, `.bin`/Flipper-`.nfc` laden, `.bin` exportieren.
@@ -204,6 +215,18 @@ hängt – per **USB** oder **Bluetooth**, zum Beispiel an einem Raspberry Pi 5.
 1. Flipper Zero mit Momentum-Firmware und der App unter `/ext/apps/NFC/openprinttag.fap`
    (aus dem Ordner `openprinttag`: `ufbt launch`, oder per qFlipper kopieren).
 2. Prusa Connect läuft **direkt** auf dem Pi (Release-Binary oder Dienst). Docker siehe unten.
+
+### Wo sie läuft
+
+Die Erweiterung läuft überall, wo Prusa Connect Local läuft – ein Raspberry Pi 5 ist nur ein Beispiel.
+Die Releases enthalten Programme für **Linux arm64** (Raspberry Pi 3/4/5 und andere 64-Bit-ARM-Boards),
+**Linux amd64** (PCs, Mini-PCs, NAS, Server) und **Windows amd64**.
+
+Entscheidend ist, dass der Flipper an **diesem** Gerät hängt: per USB eingesteckt oder in dessen
+Bluetooth-Reichweite. Die Erweiterung spricht den Flipper vom Server aus an, nicht von deinem Browser.
+Sinnvoll ist sie deshalb auf einem lokalen Gerät in der Nähe von Druckern und Spulen – einem Pi, einem
+Mini-PC oder dem PC neben dem Drucker –, nicht auf einem Server in einem anderen Raum, im Rechenzentrum oder
+in der Cloud.
 
 ### Kompatibilität
 
