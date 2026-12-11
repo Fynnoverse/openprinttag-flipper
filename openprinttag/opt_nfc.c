@@ -6,6 +6,7 @@
  * iso15693_3_poller_write_block() is not exported by Momentum mntm-012.
  */
 #include "opt_app.h"
+#include "opt_i18n.h"
 #include <nfc/protocols/iso15693_3/iso15693_3.h>
 #include <nfc/protocols/iso15693_3/iso15693_3_poller.h>
 #include <toolbox/bit_buffer.h>
@@ -70,10 +71,13 @@ static NfcCommand read_cb(NfcGenericEvent event, void* ctx) {
 static bool do_write(OptApp* app, Iso15693_3Poller* poller, const Iso15693_3Data* card) {
     char* msg = app->result_msg;
     const size_t msz = sizeof(app->result_msg);
+    /* in PC mode the message is sent to the PC: always English there */
+    const OptLang lang = app->remote_raw ? OptLangEn : opt_lang_get();
+#define TR(id) opt_tr_lang(lang, id)
     uint8_t bs = card->system_info.block_size;
     uint16_t bc = card->system_info.block_count;
     if(bs == 0 || bs > 32 || bc == 0) {
-        snprintf(msg, msz, "Unsupported tag geometry\n(%u blocks x %u B)", bc, bs);
+        snprintf(msg, msz, TR(S_NfcGeometryFmt), bc, bs);
         return false;
     }
     if((size_t)bc * bs > OPT_MAX_MEM) bc = OPT_MAX_MEM / bs;
@@ -81,7 +85,7 @@ static bool do_write(OptApp* app, Iso15693_3Poller* poller, const Iso15693_3Data
     size_t total = (size_t)bc * bs;
     const uint8_t* cur = simple_array_cget_data(card->block_data);
     if(simple_array_get_count(card->block_data) < total) {
-        snprintf(msg, msz, "Could not read tag memory");
+        snprintf(msg, msz, "%s", TR(S_NfcReadMem));
         return false;
     }
     memcpy(app->wbuf, cur, total);
@@ -107,7 +111,7 @@ static bool do_write(OptApp* app, Iso15693_3Poller* poller, const Iso15693_3Data
     if(opt_layout_parse(app->wbuf, total, &lay) != OptLayoutOk) {
         size_t usable = opt_usable_size(bc, bs);
         if(!opt_layout_init(app->wbuf, usable, bs, &lay)) {
-            snprintf(msg, msz, "Tag too small (%u B)", (unsigned)total);
+            snprintf(msg, msz, TR(S_NfcTooSmallFmt), (unsigned)total);
             return false;
         }
         formatted = true;
@@ -120,12 +124,12 @@ static bool do_write(OptApp* app, Iso15693_3Poller* poller, const Iso15693_3Data
     }
 
     if(!opt_write_section(app->wbuf, lay.main_off, lay.main_size, &app->main)) {
-        snprintf(msg, msz, "Main data too big for\nregion (%u B).", (unsigned)lay.main_size);
+        snprintf(msg, msz, TR(S_NfcMainBigFmt), (unsigned)lay.main_size);
         return false;
     }
     if(lay.has_aux) {
         if(!opt_write_section(app->wbuf, lay.aux_off, lay.aux_size, &app->aux)) {
-            snprintf(msg, msz, "Aux data too big for\nregion (%u B).", (unsigned)lay.aux_size);
+            snprintf(msg, msz, TR(S_NfcAuxBigFmt), (unsigned)lay.aux_size);
             return false;
         }
     } else if(app->aux.count) {
@@ -141,7 +145,7 @@ static bool do_write(OptApp* app, Iso15693_3Poller* poller, const Iso15693_3Data
         const uint8_t* want = app->wbuf + (size_t)i * bs;
         if(memcmp(want, cur + (size_t)i * bs, bs) == 0) continue;
         if(iso15693_3_is_block_locked(card, (uint8_t)i)) {
-            snprintf(msg, msz, "Block %u is locked.\nNothing more written.", i);
+            snprintf(msg, msz, TR(S_NfcLockedFmt), i);
             return false;
         }
         Iso15693_3Error err = Iso15693_3ErrorNone;
@@ -152,21 +156,16 @@ static bool do_write(OptApp* app, Iso15693_3Poller* poller, const Iso15693_3Data
         }
         if(err != Iso15693_3ErrorNone) {
             if(tag_err)
-                snprintf(
-                    msg,
-                    msz,
-                    "Write block %u failed\ntag error 0x%02X\n(locked/password?)",
-                    i,
-                    tag_err);
+                snprintf(msg, msz, TR(S_NfcTagErrFmt), i, tag_err);
             else
-                snprintf(msg, msz, "Write block %u failed\n(err %d). Hold tag still.", i, err);
+                snprintf(msg, msz, TR(S_NfcErrFmt), i, err);
             return false;
         }
         /* verify */
         uint8_t check[32];
         if(iso15693_3_poller_read_block(poller, check, (uint8_t)i, bs) != Iso15693_3ErrorNone ||
            memcmp(check, want, bs) != 0) {
-            snprintf(msg, msz, "Verify of block %u failed", i);
+            snprintf(msg, msz, TR(S_NfcVerifyFmt), i);
             return false;
         }
         written++;
@@ -187,13 +186,14 @@ static bool do_write(OptApp* app, Iso15693_3Poller* poller, const Iso15693_3Data
 
     size_t o = 0;
     if(written)
-        o += snprintf(msg + o, msz - o, "%u block(s) written\nand verified.", written);
+        o += snprintf(msg + o, msz - o, TR(S_NfcWrittenFmt), written);
     else
-        o += snprintf(msg + o, msz - o, "Tag already up to date.");
-    if(formatted && o < msz) o += snprintf(msg + o, msz - o, "\nTag was formatted.");
-    if(uuid_dropped && o < msz) o += snprintf(msg + o, msz - o, "\nInstance UUID removed.");
-    if(aux_skipped && o < msz) snprintf(msg + o, msz - o, "\nNo aux region: aux skipped");
+        o += snprintf(msg + o, msz - o, "%s", TR(S_NfcUpToDate));
+    if(formatted && o < msz) o += snprintf(msg + o, msz - o, "%s", TR(S_NfcFormatted));
+    if(uuid_dropped && o < msz) o += snprintf(msg + o, msz - o, "%s", TR(S_NfcUuidDropped));
+    if(aux_skipped && o < msz) snprintf(msg + o, msz - o, "%s", TR(S_NfcAuxSkipped));
     return true;
+#undef TR
 }
 
 static NfcCommand write_cb(NfcGenericEvent event, void* ctx) {

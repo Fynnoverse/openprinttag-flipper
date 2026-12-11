@@ -1,4 +1,5 @@
 #include "opt_app.h"
+#include "opt_i18n.h"
 #include <storage/storage.h>
 #include <flipper_format/flipper_format.h>
 
@@ -17,11 +18,11 @@ void opt_app_show_result(OptApp* app, const char* title, const char* msg, bool t
 
 static const char* layout_err(OptLayoutResult r) {
     switch(r) {
-    case OptLayoutNoCC: return "No NDEF capability\ncontainer (blank tag?)";
-    case OptLayoutNoNdef: return "No NDEF message";
-    case OptLayoutNoRecord: return "No OpenPrintTag record\nin NDEF message";
-    case OptLayoutBadMeta: return "Broken OpenPrintTag\nmeta section";
-    default: return "Unknown error";
+    case OptLayoutNoCC: return opt_tr(S_ErrNoCC);
+    case OptLayoutNoNdef: return opt_tr(S_ErrNoNdef);
+    case OptLayoutNoRecord: return opt_tr(S_ErrNoRecord);
+    case OptLayoutBadMeta: return opt_tr(S_ErrBadMeta);
+    default: return opt_tr(S_ErrUnknown);
     }
 }
 
@@ -34,7 +35,7 @@ bool opt_app_load_image(OptApp* app, const uint8_t* mem, size_t len, char* err, 
     }
     if(!opt_cbor_decode_map(mem + lay.main_off, lay.main_size, &app->main)) {
         opt_section_clear(&app->main);
-        strlcpy(err, "Main section is not\nvalid CBOR", err_len);
+        strlcpy(err, opt_tr(S_ErrMainCbor), err_len);
         return false;
     }
     opt_section_clear(&app->aux);
@@ -70,16 +71,16 @@ size_t opt_app_build_image(OptApp* app, uint8_t* out, char* err, size_t err_len)
         /* default: ICODE SLIX2 geometry */
         len = opt_layout_init(out, opt_usable_size(80, 4), 4, &lay);
         if(!len) {
-            strlcpy(err, "Layout init failed", err_len);
+            strlcpy(err, opt_tr(S_ErrLayoutInit), err_len);
             return 0;
         }
     }
     if(!opt_write_section(out, lay.main_off, lay.main_size, &app->main)) {
-        strlcpy(err, "Main data too big", err_len);
+        strlcpy(err, opt_tr(S_ErrMainTooBig), err_len);
         return 0;
     }
     if(lay.has_aux && !opt_write_section(out, lay.aux_off, lay.aux_size, &app->aux)) {
-        strlcpy(err, "Aux data too big", err_len);
+        strlcpy(err, opt_tr(S_ErrAuxTooBig), err_len);
         return 0;
     }
     return len;
@@ -89,7 +90,7 @@ bool opt_app_save_file(OptApp* app, const char* name) {
     char err[48];
     size_t len = opt_app_build_image(app, app->wbuf, err, sizeof(err));
     if(!len) {
-        opt_app_show_result(app, "Save failed", err, false);
+        opt_app_show_result(app, opt_tr(S_SaveFailed), err, false);
         return false;
     }
     Storage* storage = furi_record_open(RECORD_STORAGE);
@@ -103,7 +104,7 @@ bool opt_app_save_file(OptApp* app, const char* name) {
     furi_record_close(RECORD_STORAGE);
     snprintf(app->result_msg, sizeof(app->result_msg), "%s%s", name, OPT_FILE_EXT);
     furi_string_free(path);
-    opt_app_show_result(app, ok ? "Saved" : "Save failed", app->result_msg, true);
+    opt_app_show_result(app, opt_tr(ok ? S_Saved : S_SaveFailed), app->result_msg, true);
     return ok;
 }
 
@@ -142,6 +143,7 @@ bool opt_app_load_file(OptApp* app) {
     dialog_file_browser_set_basic_options(&opts, "*", NULL);
     opts.base_path = OPT_APP_FOLDER;
     opts.hide_ext = false;
+    opts.hide_dot_files = true; /* keeps .settings.txt out of the list */
     Storage* storage = furi_record_open(RECORD_STORAGE);
     storage_simply_mkdir(storage, OPT_APP_FOLDER);
     bool picked = dialog_file_browser_show(app->dialogs, path, path, &opts);
@@ -164,9 +166,9 @@ bool opt_app_load_file(OptApp* app) {
         }
         char err[64];
         if(!read) {
-            opt_app_show_result(app, "Load failed", "Could not read file", false);
+            opt_app_show_result(app, opt_tr(S_LoadFailed), opt_tr(S_ReadFileFailed), false);
         } else if(!opt_app_load_image(app, app->rx_mem, len, err, sizeof(err))) {
-            opt_app_show_result(app, "No OpenPrintTag", err, false);
+            opt_app_show_result(app, opt_tr(S_NoOpt), err, false);
         } else {
             ok = true;
         }
@@ -191,6 +193,7 @@ static bool back_cb(void* ctx) {
 static OptApp* opt_app_alloc(void) {
     OptApp* app = malloc(sizeof(OptApp));
     memset(app, 0, sizeof(OptApp));
+    opt_settings_load();
     app->str = furi_string_alloc();
     app->gui = furi_record_open(RECORD_GUI);
     app->notifications = furi_record_open(RECORD_NOTIFICATION);

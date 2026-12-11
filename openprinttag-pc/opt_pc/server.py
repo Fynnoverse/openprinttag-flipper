@@ -15,7 +15,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from . import codec
+from . import codec, i18n
 from .flipper import (
     DEFAULT_APP_PATH,
     BleTransport,
@@ -36,7 +36,7 @@ class State:
         self.device: OptDevice | None = None
         self.transport_name = None
         self.app_version = None
-        self.last_status = ""
+        self.last_status: str | i18n.Msg = ""  # device text or translatable message
         # current tag data
         self.image: bytes | None = None
         self.uid: bytes | None = None
@@ -71,8 +71,15 @@ def ok(**kw):
     return web.json_response({"ok": True, **kw})
 
 
-def err(msg: str, status: int = 400, **kw):
-    return web.json_response({"ok": False, "error": msg, **kw}, status=status)
+def lang_of(request) -> str:
+    """UI language sent by the browser (header X-Lang: en|de), English by default."""
+    return i18n.pick_lang(request.headers.get("X-Lang"))
+
+
+def err(msg, status: int = 400, request=None, **kw):
+    """Error response; `msg` may be a plain text, an i18n.Msg or an exception carrying one."""
+    lang = lang_of(request) if request is not None else i18n.DEFAULT_LANG
+    return web.json_response({"ok": False, "error": i18n.render(msg, lang), **kw}, status=status)
 
 
 def guarded(fn):
@@ -80,9 +87,9 @@ def guarded(fn):
         try:
             return await fn(request)
         except (DeviceError, RpcError, codec.EncodeError, ConnectionError, ValueError) as e:
-            return err(str(e))
+            return err(e, request=request)
         except asyncio.TimeoutError:
-            return err("Zeitüberschreitung – keine Antwort vom Flipper")
+            return err(i18n.Msg("timeout"), request=request)
         except Exception as e:  # unexpected
             log.exception("request failed")
             return err(f"{e.__class__.__name__}: {e}", 500)
@@ -109,7 +116,7 @@ async def api_status(request):
         connected=S.connected(),
         transport=S.transport_name,
         app_version=S.app_version,
-        device_status=S.last_status,
+        device_status=i18n.render(S.last_status, lang_of(request)),
         busy=bool(S.device and S.device.busy.locked()),
         tag=S.tag_info(),
     )
@@ -133,15 +140,15 @@ async def api_connect(request):
     if kind == "usb":
         port = body.get("port")
         if not port:
-            return err("Kein COM-Port gewählt")
+            return err(i18n.Msg("no_port"), request=request)
         transport = SerialTransport(port)
     elif kind == "ble":
         address = body.get("address")
         if not address:
-            return err("Kein Bluetooth-Gerät gewählt")
+            return err(i18n.Msg("no_ble_device"), request=request)
         transport = BleTransport(address)
     else:
-        return err("type muss usb oder ble sein")
+        return err(i18n.Msg("bad_type"), request=request)
 
     rpc = FlipperRPC(transport)
     try:
@@ -159,13 +166,13 @@ async def api_connect(request):
 
     def on_disconnect():
         S.device = None
-        S.last_status = "Verbindung getrennt"
+        S.last_status = i18n.Msg("st_disconnected")
 
     rpc.on_disconnect = on_disconnect
     S.rpc, S.device = rpc, device
     S.transport_name = transport.name
     S.app_version = version
-    S.last_status = "verbunden"
+    S.last_status = i18n.Msg("st_connected")
     return ok(transport=transport.name, app_version=version)
 
 
@@ -180,21 +187,21 @@ async def api_disconnect(request):
 
 def _need_device():
     if not S.connected():
-        raise DeviceError("Nicht mit dem Flipper verbunden")
+        raise i18n.error(DeviceError, "not_connected")
     return S.device
 
 
 @guarded
 async def api_read(request):
     dev = _need_device()
-    S.last_status = "Tag an den Flipper halten…"
+    S.last_status = i18n.Msg("st_hold_tag")
     r = await dev.read_tag(timeout=30)
     S.image = r["memory"]
     S.uid = r["uid"]
     S.block_count = r["block_count"] or 80
     S.block_size = r["block_size"] or 4
     S.source = "tag"
-    S.last_status = "Tag gelesen"
+    S.last_status = i18n.Msg("st_read")
     return ok(tag=S.tag_info())
 
 
@@ -217,12 +224,12 @@ async def api_write(request):
     body = await request.json()
     img = _encode(body)
     same = bool(body.get("same_tag_only")) and S.uid is not None and S.source == "tag"
-    S.last_status = "Tag an den Flipper halten…"
+    S.last_status = i18n.Msg("st_hold_tag")
     r = await dev.write_tag(img, S.uid if same else None, timeout=30)
     S.image = img
     S.uid = r["uid"]
     S.source = "tag"
-    S.last_status = "Geschrieben"
+    S.last_status = i18n.Msg("st_written")
     return ok(message=r["message"], written=r["written"], tag=S.tag_info())
 
 
@@ -230,7 +237,7 @@ async def api_write(request):
 async def api_cancel(request):
     if S.device:
         await S.device.cancel()
-    S.last_status = "abgebrochen"
+    S.last_status = i18n.Msg("st_cancelled")
     return ok()
 
 

@@ -1,4 +1,5 @@
 #include "opt_app.h"
+#include "opt_i18n.h"
 #include <datetime/datetime.h>
 #include <furi_hal_rtc.h>
 
@@ -18,6 +19,7 @@ enum {
     StartNew,
     StartSave,
     StartLoad,
+    StartLanguage,
 };
 
 static void scene_start_enter(void* ctx) {
@@ -25,14 +27,15 @@ static void scene_start_enter(void* ctx) {
     Submenu* m = app->submenu;
     submenu_reset(m);
     submenu_set_header(m, "OpenPrintTag");
-    submenu_add_item(m, "Read tag", StartRead, submenu_cb, app);
-    submenu_add_item(m, "View data", StartView, submenu_cb, app);
-    submenu_add_item(m, "Edit material (main)", StartEditMain, submenu_cb, app);
-    submenu_add_item(m, "Edit usage (aux)", StartEditAux, submenu_cb, app);
-    submenu_add_item(m, "Write to tag", StartWrite, submenu_cb, app);
-    submenu_add_item(m, "New empty data", StartNew, submenu_cb, app);
-    submenu_add_item(m, "Save to file", StartSave, submenu_cb, app);
-    submenu_add_item(m, "Load file", StartLoad, submenu_cb, app);
+    submenu_add_item(m, opt_tr(S_MenuRead), StartRead, submenu_cb, app);
+    submenu_add_item(m, opt_tr(S_MenuView), StartView, submenu_cb, app);
+    submenu_add_item(m, opt_tr(S_MenuEditMain), StartEditMain, submenu_cb, app);
+    submenu_add_item(m, opt_tr(S_MenuEditAux), StartEditAux, submenu_cb, app);
+    submenu_add_item(m, opt_tr(S_MenuWrite), StartWrite, submenu_cb, app);
+    submenu_add_item(m, opt_tr(S_MenuNew), StartNew, submenu_cb, app);
+    submenu_add_item(m, opt_tr(S_MenuSave), StartSave, submenu_cb, app);
+    submenu_add_item(m, opt_tr(S_MenuLoad), StartLoad, submenu_cb, app);
+    submenu_add_item(m, opt_tr(S_MenuLanguage), StartLanguage, submenu_cb, app);
     submenu_set_selected_item(m, scene_manager_get_scene_state(app->sm, OptSceneStart));
     view_dispatcher_switch_to_view(app->vd, OptViewSubmenu);
 }
@@ -45,7 +48,7 @@ static bool scene_start_event(void* ctx, SceneManagerEvent ev) {
     bool needs_data = (e == StartView || e == StartEditMain || e == StartEditAux ||
                        e == StartWrite || e == StartSave);
     if(needs_data && !app->have_data) {
-        opt_app_show_result(app, "No data", "Read a tag, load a file\nor create new data first.", false);
+        opt_app_show_result(app, opt_tr(S_NoDataTitle), opt_tr(S_NoDataMsg), false);
         return true;
     }
     switch(e) {
@@ -77,6 +80,11 @@ static bool scene_start_event(void* ctx, SceneManagerEvent ev) {
     case StartLoad:
         if(opt_app_load_file(app)) scene_manager_next_scene(app->sm, OptSceneView);
         break;
+    case StartLanguage:
+        opt_lang_set(opt_lang_get() == OptLangEn ? OptLangDe : OptLangEn);
+        opt_settings_save();
+        scene_start_enter(app); /* rebuild menu in the new language */
+        break;
     }
     return true;
 }
@@ -92,14 +100,14 @@ static void nfc_popup(OptApp* app, const char* header) {
     Popup* p = app->popup;
     popup_reset(p);
     popup_set_header(p, header, 64, 4, AlignCenter, AlignTop);
-    popup_set_text(p, "Hold the spool tag\nto the back of\nthe Flipper", 64, 22, AlignCenter, AlignTop);
+    popup_set_text(p, opt_tr(S_HoldTag), 64, 22, AlignCenter, AlignTop);
     view_dispatcher_switch_to_view(app->vd, OptViewPopup);
     notification_message(app->notifications, &sequence_blink_start_cyan);
 }
 
 static void scene_read_enter(void* ctx) {
     OptApp* app = ctx;
-    nfc_popup(app, "Reading NFC-V tag");
+    nfc_popup(app, opt_tr(S_Reading));
     opt_nfc_start_read(app);
 }
 
@@ -118,12 +126,8 @@ static bool scene_read_event(void* ctx, SceneManagerEvent ev) {
         scene_manager_next_scene(app->sm, OptSceneView);
     } else {
         notification_message(app->notifications, &sequence_error);
-        snprintf(
-            app->result_msg,
-            sizeof(app->result_msg),
-            "%s\n\nUse 'New empty data'\nand 'Write' to format it.",
-            err);
-        opt_app_show_result(app, "No OpenPrintTag", app->result_msg, true);
+        snprintf(app->result_msg, sizeof(app->result_msg), opt_tr(S_ReadNoOptFmt), err);
+        opt_app_show_result(app, opt_tr(S_NoOpt), app->result_msg, true);
     }
     return true;
 }
@@ -137,7 +141,7 @@ static void scene_nfc_exit(void* ctx) {
 
 static void scene_write_enter(void* ctx) {
     OptApp* app = ctx;
-    nfc_popup(app, "Writing NFC-V tag");
+    nfc_popup(app, opt_tr(S_Writing));
     opt_nfc_start_write(app);
 }
 
@@ -148,7 +152,7 @@ static bool scene_write_event(void* ctx, SceneManagerEvent ev) {
     notification_message(app->notifications, &sequence_blink_stop);
     notification_message(
         app->notifications, app->write_ok ? &sequence_success : &sequence_error);
-    opt_app_show_result(app, app->write_ok ? "Write OK" : "Write failed", app->result_msg, true);
+    opt_app_show_result(app, opt_tr(app->write_ok ? S_WriteOk : S_WriteFailed), app->result_msg, true);
     return true;
 }
 
@@ -159,7 +163,7 @@ static void append_section(OptApp* app, OptSecId sec, const char* title) {
     FuriString* str = app->str;
     char val[96];
     furi_string_cat_printf(str, "--- %s ---\n", title);
-    if(!s->count) furi_string_cat_str(str, "(empty)\n");
+    if(!s->count) furi_string_cat_str(str, opt_tr(S_Empty));
     size_t n;
     const OptFieldDef* defs = opt_defs(sec, &n);
     /* known fields in dictionary order */
@@ -167,7 +171,7 @@ static void append_section(OptApp* app, OptSecId sec, const char* title) {
         const OptField* f = opt_section_cget(s, defs[i].key);
         if(!f) continue;
         opt_format_value(&defs[i], f, val, sizeof(val), true);
-        furi_string_cat_printf(str, "%s: %s\n", defs[i].name, val);
+        furi_string_cat_printf(str, "%s: %s\n", opt_def_name(&defs[i]), val);
     }
     for(uint8_t i = 0; i < s->count; i++) {
         const OptField* f = &s->fields[i];
@@ -194,7 +198,7 @@ static void scene_view_enter(void* ctx) {
         double rem = opt_field_as_double(full) - (used ? opt_field_as_double(used) : 0);
         opt_fmt_number(num, sizeof(num), rem);
         opt_fmt_number(num2, sizeof(num2), opt_field_as_double(full));
-        furi_string_cat_printf(str, "Remaining: %s / %s g\n", num, num2);
+        furi_string_cat_printf(str, opt_tr(S_RemainingFmt), num, num2);
     }
     if(app->have_uid) {
         furi_string_cat_str(str, "UID: ");
@@ -214,8 +218,8 @@ static void scene_view_enter(void* ctx) {
         }
         furi_string_cat_str(str, "\n");
     }
-    append_section(app, OptSecMain, "Material");
-    append_section(app, OptSecAux, "Usage (aux)");
+    append_section(app, OptSecMain, opt_tr(S_SecMaterial));
+    append_section(app, OptSecAux, opt_tr(S_SecUsage));
 
     text_box_reset(app->text_box);
     text_box_set_font(app->text_box, TextBoxFontText);
@@ -248,14 +252,14 @@ static void scene_fields_enter(void* ctx) {
     Submenu* m = app->submenu;
     OptSection* s = opt_app_section(app, app->cur_sec);
     submenu_reset(m);
-    submenu_set_header(m, app->cur_sec == OptSecMain ? "Material (main)" : "Usage (aux)");
+    submenu_set_header(m, opt_tr(app->cur_sec == OptSecMain ? S_HdrMain : S_HdrAux));
     size_t n;
     const OptFieldDef* defs = opt_defs(app->cur_sec, &n);
     char val[48];
     for(size_t i = 0; i < n; i++) {
         const OptField* f = opt_section_cget(s, defs[i].key);
         opt_format_value(&defs[i], f, val, sizeof(val), false);
-        furi_string_printf(app->str, "%s: %s", defs[i].name, val);
+        furi_string_printf(app->str, "%s: %s", opt_def_name(&defs[i]), val);
         submenu_add_item(m, furi_string_get_cstr(app->str), i, submenu_cb, app);
     }
     for(uint8_t i = 0; i < s->count; i++) {
@@ -272,9 +276,9 @@ static void scene_fields_enter(void* ctx) {
     size_t used = opt_cbor_encode_map(s, tmp, sizeof(tmp));
     if(app->have_image) {
         size_t cap = app->cur_sec == OptSecMain ? app->layout.main_size : app->layout.aux_size;
-        furi_string_printf(app->str, "[Size %u / %u bytes]", (unsigned)used, (unsigned)cap);
+        furi_string_printf(app->str, opt_tr(S_SizeCapFmt), (unsigned)used, (unsigned)cap);
     } else {
-        furi_string_printf(app->str, "[Size %u bytes]", (unsigned)used);
+        furi_string_printf(app->str, opt_tr(S_SizeFmt), (unsigned)used);
     }
     submenu_add_item(m, furi_string_get_cstr(app->str), FIELD_IDX_INFO, submenu_cb, app);
     submenu_set_selected_item(m, scene_manager_get_scene_state(app->sm, OptSceneFields));
@@ -338,13 +342,13 @@ static void scene_action_enter(void* ctx) {
     Submenu* m = app->submenu;
     submenu_reset(m);
     if(app->cur_def)
-        submenu_set_header(m, app->cur_def->name);
+        submenu_set_header(m, opt_def_name(app->cur_def));
     else {
-        furi_string_printf(app->str, "Unknown key %lu", (unsigned long)app->cur_key);
+        furi_string_printf(app->str, opt_tr(S_UnknownKeyFmt), (unsigned long)app->cur_key);
         submenu_set_header(m, furi_string_get_cstr(app->str));
     }
-    if(app->cur_def) submenu_add_item(m, "Edit", ActionEdit, submenu_cb, app);
-    submenu_add_item(m, "Delete field", ActionDelete, submenu_cb, app);
+    if(app->cur_def) submenu_add_item(m, opt_tr(S_Edit), ActionEdit, submenu_cb, app);
+    submenu_add_item(m, opt_tr(S_DeleteField), ActionDelete, submenu_cb, app);
     view_dispatcher_switch_to_view(app->vd, OptViewSubmenu);
 }
 
@@ -384,16 +388,16 @@ static void scene_number_enter(void* ctx) {
         cur = dt.year * 10000 + dt.month * 100 + dt.day;
         min = 20000101;
         max = 20991231;
-        furi_string_printf(app->str, "%s YYYYMMDD", d->name);
+        furi_string_printf(app->str, opt_tr(S_DateFmt), opt_def_name(d));
     } else {
         cur = (f && f->type == OptValInt) ? (int32_t)f->i : 0;
         if(f && f->type == OptValFloat) cur = (int32_t)f->f;
         min = -99999;
         max = 99999999;
         if(d->unit)
-            furi_string_printf(app->str, "%s (%s)", d->name, d->unit);
+            furi_string_printf(app->str, "%s (%s)", opt_def_name(d), d->unit);
         else
-            furi_string_set_str(app->str, d->name);
+            furi_string_set_str(app->str, opt_def_name(d));
     }
     number_input_set_header_text(app->number_input, furi_string_get_cstr(app->str));
     number_input_set_result_callback(app->number_input, number_cb, app, cur, min, max);
@@ -411,7 +415,7 @@ static bool scene_number_event(void* ctx, SceneManagerEvent ev) {
         dt.month = (v / 100) % 100;
         dt.day = v % 100;
         if(dt.month < 1 || dt.month > 12 || dt.day < 1 || dt.day > 31 || dt.year < 2000) {
-            opt_app_show_result(app, "Invalid date", "Use YYYYMMDD,\ne.g. 20261205", false);
+            opt_app_show_result(app, opt_tr(S_InvalidDate), opt_tr(S_InvalidDateMsg), false);
             return true;
         }
         opt_field_set_int(s, app->cur_key, datetime_datetime_to_timestamp(&dt));
@@ -435,7 +439,7 @@ static void scene_text_enter(void* ctx) {
     text_input_reset(ti);
     size_t buf_size = sizeof(app->text_buf);
     if(app->text_mode == OptTextModeFilename) {
-        text_input_set_header_text(ti, "File name");
+        text_input_set_header_text(ti, opt_tr(S_FileName));
         buf_size = 32;
         text_input_set_minimum_length(ti, 1);
     } else {
@@ -461,13 +465,13 @@ static void scene_text_enter(void* ctx) {
         if(d->type == FtText) {
             buf_size = d->max + 1;
             if(buf_size > sizeof(app->text_buf)) buf_size = sizeof(app->text_buf);
-            furi_string_printf(app->str, "%s (max %u)", d->name, d->max);
+            furi_string_printf(app->str, "%s (max %u)", opt_def_name(d), d->max);
         } else if(d->type == FtLab) {
-            furi_string_printf(app->str, "%s: L a b", d->name);
+            furi_string_printf(app->str, "%s: L a b", opt_def_name(d));
         } else if(d->unit) {
-            furi_string_printf(app->str, "%s (%s)", d->name, d->unit);
+            furi_string_printf(app->str, "%s (%s)", opt_def_name(d), d->unit);
         } else {
-            furi_string_set_str(app->str, d->name);
+            furi_string_set_str(app->str, opt_def_name(d));
         }
         text_input_set_header_text(ti, furi_string_get_cstr(app->str));
         text_input_set_minimum_length(ti, 0);
@@ -509,7 +513,7 @@ static bool scene_text_event(void* ctx, SceneManagerEvent ev) {
         char* end;
         unsigned long long v = strtoull(t, &end, 10);
         if(*end || end == t) {
-            opt_app_show_result(app, "Invalid number", "Digits only", false);
+            opt_app_show_result(app, opt_tr(S_InvalidNumber), opt_tr(S_DigitsOnly), false);
             return true;
         }
         opt_field_set_int(s, app->cur_key, (int64_t)v);
@@ -518,7 +522,7 @@ static bool scene_text_event(void* ctx, SceneManagerEvent ev) {
     case FtNum: {
         double v;
         if(!parse_number(t, &v)) {
-            opt_app_show_result(app, "Invalid number", "Example: 1.24", false);
+            opt_app_show_result(app, opt_tr(S_InvalidNumber), opt_tr(S_NumberExample), false);
             return true;
         }
         opt_field_set_number(s, app->cur_key, v);
@@ -544,7 +548,7 @@ static bool scene_text_event(void* ctx, SceneManagerEvent ev) {
             *p = save;
         }
         if(count != 3) {
-            opt_app_show_result(app, "Invalid Lab", "Three numbers:\nL a b, e.g. 50 11.3 -4", false);
+            opt_app_show_result(app, opt_tr(S_InvalidLab), opt_tr(S_InvalidLabMsg), false);
             return true;
         }
         OptField* f = opt_section_put(s, app->cur_key);
@@ -585,7 +589,7 @@ static void scene_bytes_enter(void* ctx) {
     memset(app->byte_buf, 0, sizeof(app->byte_buf));
     if(d->type == FtColor) app->byte_buf[3] = 0xFF;
     if(f && f->type == OptValBytes) memcpy(app->byte_buf, f->buf, f->len < count ? f->len : count);
-    furi_string_printf(app->str, d->type == FtColor ? "%s R G B A" : "%s", d->name);
+    furi_string_printf(app->str, d->type == FtColor ? "%s R G B A" : "%s", opt_def_name(d));
     byte_input_set_header_text(app->byte_input, furi_string_get_cstr(app->str));
     byte_input_set_result_callback(app->byte_input, bytes_cb, NULL, app, app->byte_buf, count);
     view_dispatcher_switch_to_view(app->vd, OptViewByteInput);
@@ -613,10 +617,10 @@ static void scene_enum_enter(void* ctx) {
     int64_t cur = (f && f->type == OptValInt) ? f->i : -1;
     Submenu* m = app->submenu;
     submenu_reset(m);
-    submenu_set_header(m, d->name);
+    submenu_set_header(m, opt_def_name(d));
     for(uint16_t i = 0; i < d->en->count; i++) {
         if(!d->en->names[i]) continue;
-        furi_string_printf(app->str, "%s%s", i == cur ? "> " : "", d->en->names[i]);
+        furi_string_printf(app->str, "%s%s", i == cur ? "> " : "", opt_enum_label(d->en, i));
         submenu_add_item(m, furi_string_get_cstr(app->str), i, submenu_cb, app);
     }
     if(cur >= 0 && cur < d->en->count) submenu_set_selected_item(m, (uint32_t)cur);
@@ -633,12 +637,14 @@ static bool scene_enum_event(void* ctx, SceneManagerEvent ev) {
 
 /* =========================== Enum array (tags) =========================== */
 
-static const char* const on_off[] = {"-", "ON"};
+static const char* on_off_text(uint8_t on) {
+    return on ? opt_tr(S_On) : "-";
+}
 
 static void tags_change_cb(VariableItem* item) {
     OptApp* app = variable_item_get_context(item);
     uint8_t v = variable_item_get_current_value_index(item);
-    variable_item_set_current_value_text(item, on_off[v]);
+    variable_item_set_current_value_text(item, on_off_text(v));
     /* find which enum value this item is: scan labels is costly, so the list
        index is mapped through the enum table (NULL entries are skipped) */
     uint8_t list_idx = variable_item_list_get_selected_item_index(app->var_list);
@@ -675,10 +681,11 @@ static void scene_tags_enter(void* ctx) {
     variable_item_list_reset(vl);
     for(uint16_t i = 0; i < d->en->count && i < 256; i++) {
         if(!d->en->names[i]) continue;
-        VariableItem* it = variable_item_list_add(vl, d->en->names[i], 2, tags_change_cb, app);
+        VariableItem* it =
+            variable_item_list_add(vl, opt_enum_label(d->en, i), 2, tags_change_cb, app);
         uint8_t on = (app->tag_sel[i / 8] >> (i % 8)) & 1;
         variable_item_set_current_value_index(it, on);
-        variable_item_set_current_value_text(it, on_off[on]);
+        variable_item_set_current_value_text(it, on_off_text(on));
     }
     view_dispatcher_switch_to_view(app->vd, OptViewVarList);
 }

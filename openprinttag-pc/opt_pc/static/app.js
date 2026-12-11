@@ -1,46 +1,280 @@
 "use strict";
 
-// ---------------------------------------------------------------- labels --
-const DE = {
-  material_class: "Materialklasse", material_type: "Materialtyp", material_name: "Materialname",
-  brand_name: "Marke", material_abbreviation: "Kürzel", primary_color: "Hauptfarbe",
-  secondary_color_0: "Zweitfarbe 1", secondary_color_1: "Zweitfarbe 2", secondary_color_2: "Zweitfarbe 3",
-  secondary_color_3: "Zweitfarbe 4", secondary_color_4: "Zweitfarbe 5", primary_color_lab: "Hauptfarbe (CIELAB)",
-  primary_color_ral: "RAL-Code", transmission_distance: "Transmission Distance (HueForge)", tags: "Eigenschaften",
-  nominal_netto_full_weight: "Nettogewicht (nominal)", actual_netto_full_weight: "Nettogewicht (tatsächlich)",
-  empty_container_weight: "Leergewicht Spule", nominal_full_length: "Länge (nominal)", actual_full_length: "Länge (tatsächlich)",
-  density: "Dichte", filament_diameter: "Filamentdurchmesser", min_nozzle_diameter: "Min. Düsendurchmesser",
-  min_print_temperature: "Drucktemp. min", max_print_temperature: "Drucktemp. max", preheat_temperature: "Vorheiztemperatur",
-  min_bed_temperature: "Betttemp. min", max_bed_temperature: "Betttemp. max", min_chamber_temperature: "Kammertemp. min",
-  max_chamber_temperature: "Kammertemp. max", chamber_temperature: "Kammertemperatur", drying_temperature: "Trocknungstemp.",
-  drying_time: "Trocknungsdauer", hardness_shore_a: "Härte Shore A", hardness_shore_d: "Härte Shore D",
-  container_width: "Spulenbreite", container_outer_diameter: "Spule Außen-Ø", container_inner_diameter: "Spule Innen-Ø",
-  container_hole_diameter: "Spule Loch-Ø", manufactured_date: "Herstellungsdatum", expiration_date: "Ablaufdatum",
-  gtin: "GTIN / EAN", country_of_origin: "Herkunftsland", certifications: "Zertifizierungen", write_protection: "Schreibschutz",
-  brand_specific_instance_id: "Hersteller-ID Exemplar", brand_specific_package_id: "Hersteller-ID Produkt",
-  brand_specific_material_id: "Hersteller-ID Material", instance_uuid: "Instance UUID", package_uuid: "Package UUID",
-  material_uuid: "Material UUID", brand_uuid: "Brand UUID", viscosity_18c: "Viskosität 18 °C", viscosity_25c: "Viskosität 25 °C",
-  viscosity_40c: "Viskosität 40 °C", viscosity_60c: "Viskosität 60 °C", container_volumetric_capacity: "Behältervolumen",
-  cure_wavelength: "Aushärte-Wellenlänge",
-  consumed_weight: "Verbrauchtes Gewicht", workgroup: "Arbeitsgruppe", general_purpose_range_user: "GP-Bereich Nutzer",
-  last_stir_time: "Zuletzt umgerührt", storage_location: "Lagerort", purchase_time: "Kaufdatum",
-  purchase_price: "Kaufpreis", purchase_currency: "Währung",
+// ------------------------------------------------------------------ i18n --
+// UI language: "en" (default) or "de", stored in localStorage and sent to the
+// server as header X-Lang so its error/status texts match.
+const LANGS = ["en", "de"];
+let lang = (() => {
+  try { const l = localStorage.getItem("opt-lang"); return LANGS.includes(l) ? l : "en"; } catch (e) { return "en"; }
+})();
+
+const STR = {
+  en: {
+    appSub: "Flipper Zero as NFC reader/writer for Prusa filament tags",
+    language: "Language",
+    notConnected: "Not connected",
+    connectedVia: "Connected · {t}",
+    connection: "Connection",
+    comPort: "COM port",
+    reloadPorts: "Reload ports",
+    device: "Device",
+    scanFirst: "– scan first –",
+    scan: "Scan",
+    scanning: "Scanning…",
+    bleHint: "Pair once: Windows Settings → Bluetooth & devices → Add device → choose the Flipper and enter the PIN the Flipper shows. Then scan and connect here.",
+    advanced: "Advanced",
+    appPath: "App path on the Flipper",
+    connect: "Connect",
+    connecting: "Connecting…",
+    disconnect: "Disconnect",
+    tag: "Tag",
+    readTag: "Read tag",
+    writeTag: "Write to tag",
+    sameTag: "Only write to the same tag (UID check)",
+    newData: "New empty data",
+    loadFile: "Load file (.bin / .nfc)",
+    exportBin: "Export .bin",
+    exportJson: "Export .json",
+    memory: "Memory",
+    source: "Source",
+    size: "Size",
+    meterMain: "Material (main)",
+    meterAux: "Usage (aux)",
+    emptyTitle: "No data loaded",
+    emptyText: "Connect the Flipper and read a tag, load a file or start with “New empty data”.",
+    step1: "Install the app <code>openprinttag.fap</code> on the Flipper (<code>ufbt launch</code>).",
+    step2: "Leave the Flipper in the main menu, close qFlipper.",
+    step3: "Connect on the left, then click “Read tag” and hold the tag to the back of the Flipper.",
+    remaining: "Remaining",
+    ovTitle: "Hold the tag to the Flipper",
+    ovText: "Hold the tag flat against the back of the Flipper.",
+    cancel: "Cancel",
+    error: "Error",
+    noPort: "– no port found –",
+    nothingFound: "– nothing found –",
+    connectedToast: "Connected via {t}",
+    readOk: "Tag read",
+    readNoData: "Tag read – no OpenPrintTag data (empty?)",
+    confirmUuid: "The instance UUID belongs to the tag that was read. When copying to another tag it should be removed.\n\nWrite with this UUID anyway?",
+    holdSame: "Hold the same tag (UID {uid}) to the Flipper.",
+    holdTarget: "Hold the target tag against the back of the Flipper.",
+    written: "Written",
+    writeFailed: "Write failed:\n{e}",
+    confirmDiscard: "Discard current data?",
+    fileLoaded: "{name} loaded",
+    fileNoData: "{name}: no OpenPrintTag data",
+    srcTag: "Tag (read)",
+    srcFile: "File",
+    srcNew: "New",
+    sizeBytes: "{size} bytes ({n} × {bs})",
+    sizeDefault: "SLIX2 default (formatted when writing)",
+    noOptData: "No OpenPrintTag data: {d}",
+    reformat: "{e} – the tag will be formatted when writing.",
+    noRegion: "no region",
+    regionBytes: "{used} / {size} bytes",
+    g_material: "Material",
+    g_color: "Color",
+    g_props: "Properties",
+    g_weight: "Weight & length",
+    g_temps: "Temperatures",
+    g_spool: "Spool",
+    g_origin: "Origin & dates",
+    g_ids: "Identifiers",
+    g_resin: "Resin (SLA)",
+    g_more: "More",
+    g_aux: "Usage & storage (aux)",
+    unknownFields: "Unknown fields (kept)",
+    typeDefaults: "Apply type defaults",
+    typeDefaultsTip: "Fills empty fields with Prusa's default values for the material type",
+    computeUuids: "Compute UUIDs",
+    required: "Required",
+    recommended: "recommended",
+    unknownSuffix: "(unknown)",
+    clear: "Clear",
+    filter: "Filter…",
+    unknownValue: "Unknown value (kept)",
+    maxEntries: "At most {n} entries",
+    selected: "{n}/{max} selected",
+    recommendedEmpty: "Recommended but empty: {list}",
+    noName: "(no name)",
+    noTypeDefaults: "No material type with default values selected",
+    defaultsApplied: "{n} default values applied",
+    allSet: "All fields were already set",
+    uuidsFilled: "{n} UUID(s) filled in",
+    noEmptyUuids: "No empty UUID fields (or brand/name missing)",
+    schemaFailed: "Could not load the schema: {e}",
+  },
+  de: {
+    appSub: "Flipper Zero als NFC-Leser/-Schreiber für Prusa-Filamenttags",
+    language: "Sprache",
+    notConnected: "Nicht verbunden",
+    connectedVia: "Verbunden · {t}",
+    connection: "Verbindung",
+    comPort: "COM-Port",
+    reloadPorts: "Ports neu laden",
+    device: "Gerät",
+    scanFirst: "– erst suchen –",
+    scan: "Suchen",
+    scanning: "Suche…",
+    bleHint: "Einmalig koppeln: Windows-Einstellungen → Bluetooth und Geräte → Gerät hinzufügen → Flipper wählen und die PIN eingeben, die der Flipper zeigt. Danach hier suchen und verbinden.",
+    advanced: "Erweitert",
+    appPath: "App-Pfad auf dem Flipper",
+    connect: "Verbinden",
+    connecting: "Verbinde…",
+    disconnect: "Trennen",
+    tag: "Tag",
+    readTag: "Tag lesen",
+    writeTag: "Auf Tag schreiben",
+    sameTag: "Nur auf denselben Tag schreiben (UID-Prüfung)",
+    newData: "Neue leere Daten",
+    loadFile: "Datei laden (.bin / .nfc)",
+    exportBin: "Export .bin",
+    exportJson: "Export .json",
+    memory: "Speicher",
+    source: "Quelle",
+    size: "Größe",
+    meterMain: "Material (main)",
+    meterAux: "Verbrauch (aux)",
+    emptyTitle: "Keine Daten geladen",
+    emptyText: "Verbinde den Flipper und lies einen Tag, lade eine Datei oder starte mit „Neue leere Daten“.",
+    step1: "App <code>openprinttag.fap</code> auf dem Flipper installieren (<code>ufbt launch</code>).",
+    step2: "Flipper im Hauptmenü lassen, qFlipper schließen.",
+    step3: "Links verbinden, dann „Tag lesen“ und den Tag an die Rückseite des Flippers halten.",
+    remaining: "Rest",
+    ovTitle: "Tag an den Flipper halten",
+    ovText: "Den Tag flach an die Rückseite des Flippers halten.",
+    cancel: "Abbrechen",
+    error: "Fehler",
+    noPort: "– kein Port gefunden –",
+    nothingFound: "– nichts gefunden –",
+    connectedToast: "Verbunden über {t}",
+    readOk: "Tag gelesen",
+    readNoData: "Tag gelesen – keine OpenPrintTag-Daten (leer?)",
+    confirmUuid: "Die Instance UUID gehört zum gelesenen Tag. Beim Kopieren auf einen anderen Tag sollte sie entfernt werden.\n\nTrotzdem mit dieser UUID schreiben?",
+    holdSame: "Denselben Tag (UID {uid}) an den Flipper halten.",
+    holdTarget: "Den Ziel-Tag an die Rückseite des Flippers halten.",
+    written: "Geschrieben",
+    writeFailed: "Schreiben fehlgeschlagen:\n{e}",
+    confirmDiscard: "Aktuelle Daten verwerfen?",
+    fileLoaded: "{name} geladen",
+    fileNoData: "{name}: keine OpenPrintTag-Daten",
+    srcTag: "Tag (gelesen)",
+    srcFile: "Datei",
+    srcNew: "Neu",
+    sizeBytes: "{size} Byte ({n} × {bs})",
+    sizeDefault: "SLIX2-Standard (wird beim Schreiben formatiert)",
+    noOptData: "Keine OpenPrintTag-Daten: {d}",
+    reformat: "{e} – beim Schreiben wird der Tag neu formatiert.",
+    noRegion: "kein Bereich",
+    regionBytes: "{used} / {size} Byte",
+    g_material: "Material",
+    g_color: "Farbe",
+    g_props: "Eigenschaften",
+    g_weight: "Gewicht & Länge",
+    g_temps: "Temperaturen",
+    g_spool: "Spule",
+    g_origin: "Herkunft & Daten",
+    g_ids: "Kennungen",
+    g_resin: "Resin (SLA)",
+    g_more: "Weitere",
+    g_aux: "Verbrauch & Lager (aux)",
+    unknownFields: "Unbekannte Felder (bleiben erhalten)",
+    typeDefaults: "Standardwerte des Typs übernehmen",
+    typeDefaultsTip: "Füllt leere Felder mit den Prusa-Standardwerten des Materialtyps",
+    computeUuids: "UUIDs berechnen",
+    required: "Pflichtfeld",
+    recommended: "empfohlen",
+    unknownSuffix: "(unbekannt)",
+    clear: "Leeren",
+    filter: "Filtern…",
+    unknownValue: "Unbekannter Wert (bleibt erhalten)",
+    maxEntries: "Maximal {n} Einträge",
+    selected: "{n}/{max} gewählt",
+    recommendedEmpty: "Empfohlen, aber leer: {list}",
+    noName: "(ohne Namen)",
+    noTypeDefaults: "Kein Materialtyp mit Standardwerten gewählt",
+    defaultsApplied: "{n} Standardwerte übernommen",
+    allSet: "Alle Felder waren schon gesetzt",
+    uuidsFilled: "{n} UUID(s) eingetragen",
+    noEmptyUuids: "Keine leeren UUID-Felder (oder Marke/Name fehlen)",
+    schemaFailed: "Schema konnte nicht geladen werden: {e}",
+  },
 };
+
+function t(key, params = {}) {
+  const s = (STR[lang] && STR[lang][key]) ?? STR.en[key] ?? key;
+  return s.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
+}
+
+// ---------------------------------------------------------------- labels --
+const LABELS = {
+  en: {
+    material_class: "Material class", material_type: "Material type", material_name: "Material name",
+    brand_name: "Brand", material_abbreviation: "Abbreviation", primary_color: "Primary color",
+    secondary_color_0: "Secondary color 1", secondary_color_1: "Secondary color 2", secondary_color_2: "Secondary color 3",
+    secondary_color_3: "Secondary color 4", secondary_color_4: "Secondary color 5", primary_color_lab: "Primary color (CIELAB)",
+    primary_color_ral: "RAL code", transmission_distance: "Transmission distance (HueForge)", tags: "Properties",
+    nominal_netto_full_weight: "Net weight (nominal)", actual_netto_full_weight: "Net weight (actual)",
+    empty_container_weight: "Empty spool weight", nominal_full_length: "Length (nominal)", actual_full_length: "Length (actual)",
+    density: "Density", filament_diameter: "Filament diameter", min_nozzle_diameter: "Min. nozzle diameter",
+    min_print_temperature: "Print temp. min", max_print_temperature: "Print temp. max", preheat_temperature: "Preheat temperature",
+    min_bed_temperature: "Bed temp. min", max_bed_temperature: "Bed temp. max", min_chamber_temperature: "Chamber temp. min",
+    max_chamber_temperature: "Chamber temp. max", chamber_temperature: "Chamber temperature", drying_temperature: "Drying temperature",
+    drying_time: "Drying time", hardness_shore_a: "Hardness Shore A", hardness_shore_d: "Hardness Shore D",
+    container_width: "Spool width", container_outer_diameter: "Spool outer Ø", container_inner_diameter: "Spool inner Ø",
+    container_hole_diameter: "Spool hole Ø", manufactured_date: "Manufacturing date", expiration_date: "Expiration date",
+    gtin: "GTIN / EAN", country_of_origin: "Country of origin", certifications: "Certifications", write_protection: "Write protection",
+    brand_specific_instance_id: "Brand instance ID", brand_specific_package_id: "Brand package ID",
+    brand_specific_material_id: "Brand material ID", instance_uuid: "Instance UUID", package_uuid: "Package UUID",
+    material_uuid: "Material UUID", brand_uuid: "Brand UUID", viscosity_18c: "Viscosity 18 °C", viscosity_25c: "Viscosity 25 °C",
+    viscosity_40c: "Viscosity 40 °C", viscosity_60c: "Viscosity 60 °C", container_volumetric_capacity: "Container capacity",
+    cure_wavelength: "Cure wavelength",
+    consumed_weight: "Consumed weight", workgroup: "Workgroup", general_purpose_range_user: "General-purpose range (user)",
+    last_stir_time: "Last stirred", storage_location: "Storage location", purchase_time: "Purchase date",
+    purchase_price: "Purchase price", purchase_currency: "Currency",
+  },
+  de: {
+    material_class: "Materialklasse", material_type: "Materialtyp", material_name: "Materialname",
+    brand_name: "Marke", material_abbreviation: "Kürzel", primary_color: "Hauptfarbe",
+    secondary_color_0: "Zweitfarbe 1", secondary_color_1: "Zweitfarbe 2", secondary_color_2: "Zweitfarbe 3",
+    secondary_color_3: "Zweitfarbe 4", secondary_color_4: "Zweitfarbe 5", primary_color_lab: "Hauptfarbe (CIELAB)",
+    primary_color_ral: "RAL-Code", transmission_distance: "Transmission Distance (HueForge)", tags: "Eigenschaften",
+    nominal_netto_full_weight: "Nettogewicht (nominal)", actual_netto_full_weight: "Nettogewicht (tatsächlich)",
+    empty_container_weight: "Leergewicht Spule", nominal_full_length: "Länge (nominal)", actual_full_length: "Länge (tatsächlich)",
+    density: "Dichte", filament_diameter: "Filamentdurchmesser", min_nozzle_diameter: "Min. Düsendurchmesser",
+    min_print_temperature: "Drucktemp. min", max_print_temperature: "Drucktemp. max", preheat_temperature: "Vorheiztemperatur",
+    min_bed_temperature: "Betttemp. min", max_bed_temperature: "Betttemp. max", min_chamber_temperature: "Kammertemp. min",
+    max_chamber_temperature: "Kammertemp. max", chamber_temperature: "Kammertemperatur", drying_temperature: "Trocknungstemp.",
+    drying_time: "Trocknungsdauer", hardness_shore_a: "Härte Shore A", hardness_shore_d: "Härte Shore D",
+    container_width: "Spulenbreite", container_outer_diameter: "Spule Außen-Ø", container_inner_diameter: "Spule Innen-Ø",
+    container_hole_diameter: "Spule Loch-Ø", manufactured_date: "Herstellungsdatum", expiration_date: "Ablaufdatum",
+    gtin: "GTIN / EAN", country_of_origin: "Herkunftsland", certifications: "Zertifizierungen", write_protection: "Schreibschutz",
+    brand_specific_instance_id: "Hersteller-ID Exemplar", brand_specific_package_id: "Hersteller-ID Produkt",
+    brand_specific_material_id: "Hersteller-ID Material", instance_uuid: "Instance UUID", package_uuid: "Package UUID",
+    material_uuid: "Material UUID", brand_uuid: "Brand UUID", viscosity_18c: "Viskosität 18 °C", viscosity_25c: "Viskosität 25 °C",
+    viscosity_40c: "Viskosität 40 °C", viscosity_60c: "Viskosität 60 °C", container_volumetric_capacity: "Behältervolumen",
+    cure_wavelength: "Aushärte-Wellenlänge",
+    consumed_weight: "Verbrauchtes Gewicht", workgroup: "Arbeitsgruppe", general_purpose_range_user: "GP-Bereich Nutzer",
+    last_stir_time: "Zuletzt umgerührt", storage_location: "Lagerort", purchase_time: "Kaufdatum",
+    purchase_price: "Kaufpreis", purchase_currency: "Währung",
+  },
+};
+// [group key (STR "g_<key>"), field names]
 const GROUPS = [
-  ["Material", ["material_class", "material_type", "material_name", "brand_name", "material_abbreviation"]],
-  ["Farbe", ["primary_color", "primary_color_ral", "primary_color_lab", "transmission_distance",
+  ["material", ["material_class", "material_type", "material_name", "brand_name", "material_abbreviation"]],
+  ["color", ["primary_color", "primary_color_ral", "primary_color_lab", "transmission_distance",
     "secondary_color_0", "secondary_color_1", "secondary_color_2", "secondary_color_3", "secondary_color_4"]],
-  ["Eigenschaften", ["tags"]],
-  ["Gewicht & Länge", ["nominal_netto_full_weight", "actual_netto_full_weight", "empty_container_weight",
+  ["props", ["tags"]],
+  ["weight", ["nominal_netto_full_weight", "actual_netto_full_weight", "empty_container_weight",
     "nominal_full_length", "actual_full_length", "density", "filament_diameter", "min_nozzle_diameter"]],
-  ["Temperaturen", ["min_print_temperature", "max_print_temperature", "preheat_temperature", "min_bed_temperature",
+  ["temps", ["min_print_temperature", "max_print_temperature", "preheat_temperature", "min_bed_temperature",
     "max_bed_temperature", "min_chamber_temperature", "max_chamber_temperature", "chamber_temperature",
     "drying_temperature", "drying_time", "hardness_shore_a", "hardness_shore_d"]],
-  ["Spule", ["container_width", "container_outer_diameter", "container_inner_diameter", "container_hole_diameter"]],
-  ["Herkunft & Daten", ["manufactured_date", "expiration_date", "gtin", "country_of_origin", "certifications", "write_protection"]],
-  ["Kennungen", ["brand_specific_instance_id", "brand_specific_package_id", "brand_specific_material_id",
+  ["spool", ["container_width", "container_outer_diameter", "container_inner_diameter", "container_hole_diameter"]],
+  ["origin", ["manufactured_date", "expiration_date", "gtin", "country_of_origin", "certifications", "write_protection"]],
+  ["ids", ["brand_specific_instance_id", "brand_specific_package_id", "brand_specific_material_id",
     "brand_uuid", "material_uuid", "package_uuid", "instance_uuid"]],
-  ["Resin (SLA)", ["viscosity_18c", "viscosity_25c", "viscosity_40c", "viscosity_60c", "container_volumetric_capacity", "cure_wavelength"]],
+  ["resin", ["viscosity_18c", "viscosity_25c", "viscosity_40c", "viscosity_60c", "container_volumetric_capacity", "cure_wavelength"]],
 ];
 const UNITS = { "degree_celsius": "°C", "C": "°C" };
 
@@ -48,11 +282,15 @@ const UNITS = { "degree_celsius": "°C", "C": "°C" };
 let schema = null;
 let tag = null;          // last tag info from server
 let connected = false;
+let transportName = null;
+let lastRegions = null;
+let renderMsgs = () => [];  // current editor messages, rebuilt on language change
+let renderOverlay = null;   // current overlay texts, rebuilt on language change
 let mode = "usb";
 const $ = (s) => document.querySelector(s);
 
 async function api(path, opts = {}) {
-  const init = { method: opts.method || (opts.body !== undefined ? "POST" : "GET"), headers: {} };
+  const init = { method: opts.method || (opts.body !== undefined ? "POST" : "GET"), headers: { "X-Lang": lang } };
   if (opts.body !== undefined) {
     if (opts.raw) init.body = opts.body;
     else { init.body = JSON.stringify(opts.body); init.headers["Content-Type"] = "application/json"; }
@@ -63,20 +301,62 @@ async function api(path, opts = {}) {
     return r.blob();
   }
   const j = await r.json();
-  if (!j.ok) throw new Error(j.error || "Fehler");
+  if (!j.ok) throw new Error(j.error || t("error"));
   return j;
 }
 
 function toast(text, bad = false) {
-  const t = $("#toast");
-  t.textContent = text;
-  t.className = "show" + (bad ? " bad" : "");
+  const el = $("#toast");
+  el.textContent = text;
+  el.className = "show" + (bad ? " bad" : "");
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => (t.className = ""), bad ? 6000 : 3000);
+  toast._t = setTimeout(() => (el.className = ""), bad ? 6000 : 3000);
 }
 
-function label(f) { return DE[f.name] || f.name.replace(/_/g, " "); }
+function labelFor(name) { return LABELS[lang][name] || LABELS.en[name] || name.replace(/_/g, " "); }
+function label(f) { return labelFor(f.name); }
 function unit(f) { return f.unit ? (UNITS[f.unit] || f.unit) : ""; }
+
+// Set an element's text from a STR key and remember the key for language changes.
+function setT(el, key, params) {
+  el.dataset.i18n = key;
+  if (params) el.dataset.i18nParams = JSON.stringify(params); else delete el.dataset.i18nParams;
+  el.textContent = t(key, params);
+}
+
+// Static texts: data-i18n (text), data-i18n-html (trusted markup from STR), data-i18n-title, data-i18n-placeholder.
+function applyStatic() {
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    el.textContent = t(el.dataset.i18n, el.dataset.i18nParams ? JSON.parse(el.dataset.i18nParams) : {});
+  });
+  document.querySelectorAll("[data-i18n-html]").forEach((el) => (el.innerHTML = t(el.dataset.i18nHtml)));
+  document.querySelectorAll("[data-i18n-title]").forEach((el) => (el.title = t(el.dataset.i18nTitle)));
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => (el.placeholder = t(el.dataset.i18nPlaceholder)));
+}
+
+function setLang(l) {
+  if (!LANGS.includes(l)) l = "en";
+  lang = l;
+  try { localStorage.setItem("opt-lang", l); } catch (e) { /* private mode */ }
+  document.documentElement.lang = l;
+  document.querySelectorAll(".lang-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.lang === l);
+    b.setAttribute("aria-pressed", String(b.dataset.lang === l));
+  });
+  applyStatic();
+  setConnected(connected, transportName);
+  if (renderOverlay && !$("#overlay").hidden) renderOverlay();
+  if (tag && schema) {
+    // re-render the editor in the new language, keeping the current (unsaved) values
+    const cur = collect();
+    buildForm(cur.main, cur.aux, tag.decoded);
+    renderInfo();
+    updateRegions(lastRegions);
+    updateSummary();
+    showMessages(renderMsgs());
+  }
+}
+
 
 // ----------------------------------------------------------- connection --
 function setMode(m) {
@@ -91,7 +371,7 @@ async function loadPorts() {
   try {
     const { ports } = await api("/api/ports");
     sel.innerHTML = "";
-    if (!ports.length) sel.innerHTML = '<option value="">– kein Port gefunden –</option>';
+    if (!ports.length) { const o = document.createElement("option"); o.value = ""; setT(o, "noPort"); sel.appendChild(o); }
     for (const p of ports) {
       const o = document.createElement("option");
       o.value = p.port;
@@ -103,11 +383,12 @@ async function loadPorts() {
 
 async function bleScan() {
   const btn = $("#ble-scan");
-  btn.disabled = true; btn.textContent = "Suche…";
+  btn.disabled = true; setT(btn, "scanning");
   try {
     const { devices } = await api("/api/ble/scan");
     const sel = $("#ble-dev");
-    sel.innerHTML = devices.length ? "" : '<option value="">– nichts gefunden –</option>';
+    sel.innerHTML = "";
+    if (!devices.length) { const o = document.createElement("option"); o.value = ""; setT(o, "nothingFound"); sel.appendChild(o); }
     for (const d of devices) {
       const o = document.createElement("option");
       o.value = d.address;
@@ -115,19 +396,19 @@ async function bleScan() {
       sel.appendChild(o);
     }
   } catch (e) { toast(e.message, true); }
-  btn.disabled = false; btn.textContent = "Suchen";
+  btn.disabled = false; setT(btn, "scan");
 }
 
 async function connect() {
   const btn = $("#connect");
-  btn.disabled = true; btn.textContent = "Verbinde…";
+  btn.disabled = true; setT(btn, "connecting");
   try {
     const body = { type: mode, app_path: $("#app-path").value.trim() };
     if (mode === "usb") body.port = $("#port").value; else body.address = $("#ble-dev").value;
     const r = await api("/api/connect", { body });
-    toast(`Verbunden über ${r.transport}`);
+    toast(t("connectedToast", { t: r.transport }));
   } catch (e) { toast(e.message, true); }
-  btn.textContent = "Verbinden";
+  setT(btn, "connect");
   await refreshStatus();
 }
 
@@ -138,9 +419,10 @@ async function disconnect() {
 
 function setConnected(c, transport) {
   connected = c;
+  transportName = transport || null;
   const chip = $("#conn-chip");
   chip.className = "chip " + (c ? "on" : "off");
-  chip.textContent = c ? `Verbunden · ${transport}` : "Nicht verbunden";
+  chip.textContent = c ? t("connectedVia", { t: transport }) : t("notConnected");
   $("#connect").disabled = c;
   $("#disconnect").disabled = !c;
   $("#read").disabled = !c;
@@ -156,18 +438,22 @@ async function refreshStatus() {
 }
 
 // ------------------------------------------------------------ tag flows --
+// title/text: functions returning the (translated) texts, so they follow language changes
 function overlay(show, title, text) {
   $("#overlay").hidden = !show;
-  if (title) $("#ov-title").textContent = title;
-  if (text) $("#ov-text").textContent = text;
+  renderOverlay = show ? () => {
+    if (title) $("#ov-title").textContent = title();
+    if (text) $("#ov-text").textContent = text();
+  } : null;
+  if (renderOverlay) renderOverlay();
 }
 
 async function readTag() {
-  overlay(true, "Tag lesen", "Den Tag flach an die Rückseite des Flippers halten.");
+  overlay(true, () => t("readTag"), () => t("ovText"));
   try {
     const r = await api("/api/read", { body: {} });
     showTag(r.tag);
-    toast(r.tag.decoded.ok ? "Tag gelesen" : "Tag gelesen – keine OpenPrintTag-Daten (leer?)");
+    toast(r.tag.decoded.ok ? t("readOk") : t("readNoData"));
   } catch (e) { toast(e.message, true); }
   overlay(false);
 }
@@ -176,14 +462,15 @@ async function writeTag() {
   const data = collect();
   const same = $("#same-tag").checked;
   if (!same && data.main.instance_uuid && tag && tag.source === "tag") {
-    if (!confirm("Die Instance UUID gehört zum gelesenen Tag. Beim Kopieren auf einen anderen Tag sollte sie entfernt werden.\n\nTrotzdem mit dieser UUID schreiben?")) return;
+    if (!confirm(t("confirmUuid"))) return;
   }
-  overlay(true, "Auf Tag schreiben", same && tag && tag.uid ? `Denselben Tag (UID ${tag.uid}) an den Flipper halten.` : "Den Ziel-Tag an die Rückseite des Flippers halten.");
+  const uid = same && tag && tag.uid;
+  overlay(true, () => t("writeTag"), () => (uid ? t("holdSame", { uid }) : t("holdTarget")));
   try {
     const r = await api("/api/write", { body: { ...data, same_tag_only: same } });
     showTag(r.tag, true);
-    toast(r.message || "Geschrieben");
-  } catch (e) { toast("Schreiben fehlgeschlagen:\n" + e.message, true); }
+    toast(r.message || t("written"));
+  } catch (e) { toast(t("writeFailed", { e: e.message }), true); }
   overlay(false);
 }
 
@@ -192,7 +479,7 @@ async function cancelOp() {
 }
 
 async function newData() {
-  if (tag && !confirm("Aktuelle Daten verwerfen?")) return;
+  if (tag && !confirm(t("confirmDiscard"))) return;
   const r = await api("/api/new", { body: {} });
   showTag(r.tag);
 }
@@ -202,7 +489,7 @@ async function importFile(file) {
     const buf = await file.arrayBuffer();
     const r = await api("/api/import?name=" + encodeURIComponent(file.name), { body: buf, raw: true });
     showTag(r.tag);
-    toast(r.tag.decoded.ok ? `${file.name} geladen` : `${file.name}: keine OpenPrintTag-Daten`);
+    toast(r.tag.decoded.ok ? t("fileLoaded", { name: file.name }) : t("fileNoData", { name: file.name }));
   } catch (e) { toast(e.message, true); }
 }
 
@@ -219,27 +506,38 @@ async function exportFile(format) {
 }
 
 // --------------------------------------------------------------- editor --
-function showTag(t, keepScroll = false) {
-  tag = t;
+function showTag(info, keepScroll = false) {
+  tag = info;
   $("#empty").hidden = true;
   $("#editor").hidden = false;
   $("#info-card").hidden = false;
   $("#export-bin").disabled = false;
   $("#export-json").disabled = false;
   $("#write").disabled = !connected;
-  const src = { tag: "Tag (gelesen)", file: "Datei", new: "Neu" }[t.source] || t.source;
-  $("#i-source").textContent = src;
-  $("#i-uid").textContent = t.uid || "–";
-  $("#i-size").textContent = t.size ? `${t.size} Byte (${t.block_count} × ${t.block_size})` : "SLIX2-Standard (wird beim Schreiben formatiert)";
-  const d = t.decoded;
+  renderInfo();
+  const d = info.decoded;
   buildForm(d.ok ? d.main || {} : {}, d.ok ? d.aux || {} : {}, d);
   if (!d.ok) {
     if (!d.main) buildForm({ material_class: "FFF" }, {}, d);
-    showMessages([{ cls: "warn", text: d.error + " – beim Schreiben wird der Tag neu formatiert." }]);
+    setMsgs(() => [{ cls: "warn", text: t("reformat", { e: d.error_detail != null ? t("noOptData", { d: d.error_detail }) : d.error }) }]);
   }
   updateRegions(d.regions);
   updateSummary();
   if (!keepScroll) window.scrollTo(0, 0);
+}
+
+function renderInfo() {
+  if (!tag) return;
+  const src = { tag: t("srcTag"), file: t("srcFile"), new: t("srcNew") }[tag.source] || tag.source;
+  $("#i-source").textContent = src;
+  $("#i-uid").textContent = tag.uid || "–";
+  $("#i-size").textContent = tag.size ? t("sizeBytes", { size: tag.size, n: tag.block_count, bs: tag.block_size }) : t("sizeDefault");
+}
+
+// fn returns the message list; kept so the messages can be re-rendered in another language
+function setMsgs(fn) {
+  renderMsgs = fn;
+  showMessages(fn());
 }
 
 function showMessages(list) {
@@ -254,14 +552,15 @@ function showMessages(list) {
 }
 
 function updateRegions(regions) {
+  lastRegions = regions;
   for (const n of ["main", "aux"]) {
     const r = regions && regions[n];
     const bar = $("#bar-" + n), txt = $("#txt-" + n);
-    if (!r) { bar.style.width = "0"; txt.textContent = n === "aux" && tag && tag.size ? "kein Bereich" : "–"; continue; }
+    if (!r) { bar.style.width = "0"; txt.textContent = n === "aux" && tag && tag.size ? t("noRegion") : "–"; continue; }
     const pct = Math.min(100, Math.round((100 * r.used_size) / r.size));
     bar.style.width = pct + "%";
     bar.className = pct >= 100 ? "full" : pct > 85 ? "high" : "";
-    txt.textContent = `${r.used_size} / ${r.size} Byte`;
+    txt.textContent = t("regionBytes", { used: r.used_size, size: r.size });
   }
 }
 
@@ -272,20 +571,21 @@ function buildForm(main, aux, decoded) {
   form.innerHTML = "";
   const byName = Object.fromEntries(fieldDefs("main").map((f) => [f.name, f]));
   const used = new Set();
-  for (const [title, names] of GROUPS) {
+  for (const [key, names] of GROUPS) {
     const defs = names.map((n) => byName[n]).filter(Boolean);
     defs.forEach((f) => used.add(f.name));
-    form.appendChild(group(title, defs, "main", main, title));
+    form.appendChild(group(key, defs, "main", main));
   }
   const rest = fieldDefs("main").filter((f) => !used.has(f.name));
-  if (rest.length) form.appendChild(group("Weitere", rest, "main", main));
-  form.appendChild(group("Verbrauch & Lager (aux)", fieldDefs("aux"), "aux", aux));
+  if (rest.length) form.appendChild(group("more", rest, "main", main));
+  form.appendChild(group("aux", fieldDefs("aux"), "aux", aux));
 
   const unknown = Object.entries((decoded && decoded.main_unknown) || {}).concat(Object.entries((decoded && decoded.aux_unknown) || {}));
   if (unknown.length) {
     const c = document.createElement("section");
     c.className = "card group";
-    c.innerHTML = `<h3>Unbekannte Felder (bleiben erhalten)</h3>`;
+    c.innerHTML = "<h3></h3>";
+    c.querySelector("h3").textContent = t("unknownFields");
     const pre = document.createElement("div");
     pre.className = "mono";
     pre.textContent = unknown.map(([k, v]) => `CBOR ${k} → ${v}`).join("\n");
@@ -295,24 +595,24 @@ function buildForm(main, aux, decoded) {
   updateClassVisibility();
 }
 
-function group(title, defs, section, values, key) {
+function group(key, defs, section, values) {
   const c = document.createElement("section");
   c.className = "card group";
-  if (key) c.dataset.group = key;
+  c.dataset.group = key;
   const head = document.createElement("div");
   head.className = "group-head";
   head.innerHTML = `<h3></h3>`;
-  head.querySelector("h3").textContent = title;
-  if (title === "Material") {
+  head.querySelector("h3").textContent = t("g_" + key);
+  if (key === "material") {
     const b = document.createElement("button");
-    b.type = "button"; b.className = "btn ghost small"; b.textContent = "Standardwerte des Typs übernehmen";
-    b.title = "Füllt leere Felder mit den Prusa-Standardwerten des Materialtyps";
+    b.type = "button"; b.className = "btn ghost small"; b.textContent = t("typeDefaults");
+    b.title = t("typeDefaultsTip");
     b.onclick = applyTypeDefaults;
     head.appendChild(b);
   }
-  if (title === "Kennungen") {
+  if (key === "ids") {
     const b = document.createElement("button");
-    b.type = "button"; b.className = "btn ghost small"; b.textContent = "UUIDs berechnen";
+    b.type = "button"; b.className = "btn ghost small"; b.textContent = t("computeUuids");
     b.onclick = computeUuids;
     head.appendChild(b);
   }
@@ -337,8 +637,13 @@ function field(f, section, value) {
   lab.htmlFor = id;
   lab.innerHTML = `<span></span>`;
   lab.querySelector("span").textContent = label(f);
-  if (f.required === true) lab.insertAdjacentHTML("beforeend", '<span class="rec" title="Pflichtfeld">*</span>');
-  else if (f.required === "recommended") lab.insertAdjacentHTML("beforeend", '<span class="rec" title="empfohlen">•</span>');
+  if (f.required === true || f.required === "recommended") {
+    const rec = document.createElement("span");
+    rec.className = "rec";
+    rec.title = f.required === true ? t("required") : t("recommended");
+    rec.textContent = f.required === true ? "*" : "•";
+    lab.appendChild(rec);
+  }
   w.appendChild(lab);
   let ctl;
 
@@ -354,7 +659,7 @@ function field(f, section, value) {
       }
       if (value !== undefined && value !== null) {
         if (![...ctl.options].some((o) => o.value === String(value))) {
-          const o = document.createElement("option"); o.value = String(value); o.textContent = `#${value} (unbekannt)`; ctl.appendChild(o);
+          const o = document.createElement("option"); o.value = String(value); o.textContent = `#${value} ${t("unknownSuffix")}`; ctl.appendChild(o);
         }
         ctl.value = String(value);
       }
@@ -370,7 +675,7 @@ function field(f, section, value) {
       ctl.className = "unit-wrap";
       const col = document.createElement("input"); col.type = "color";
       const hex = document.createElement("input"); hex.placeholder = "#rrggbb[aa]"; hex.className = "mono"; hex.id = id;
-      const clr = document.createElement("button"); clr.type = "button"; clr.className = "btn ghost small"; clr.textContent = "×"; clr.title = "Leeren";
+      const clr = document.createElement("button"); clr.type = "button"; clr.className = "btn ghost small"; clr.textContent = "×"; clr.title = t("clear");
       if (value) { hex.value = value; col.value = value.slice(0, 7); }
       col.addEventListener("input", () => { const a = hex.value.length === 9 ? hex.value.slice(7) : ""; hex.value = col.value + a; changed(); });
       hex.addEventListener("change", () => { if (/^#[0-9a-f]{6}/i.test(hex.value)) col.value = hex.value.slice(0, 7); });
@@ -451,7 +756,7 @@ function chips(f, value) {
   const known = new Set(f.items.map((i) => i.name));
   if (f.items.length > 12) {
     const tools = document.createElement("div"); tools.className = "chips-tools";
-    const q = document.createElement("input"); q.placeholder = "Filtern…";
+    const q = document.createElement("input"); q.placeholder = t("filter");
     q.addEventListener("input", () => {
       const s = q.value.toLowerCase();
       wrap.querySelectorAll(".tagchip").forEach((c) => (c.hidden = s && !c.textContent.toLowerCase().includes(s) && !c.title.toLowerCase().includes(s)));
@@ -472,7 +777,7 @@ function chips(f, value) {
   const unk = value.filter((v) => !known.has(v));
   if (unk.length) {
     const box = document.createElement("div"); box.className = "chips";
-    for (const v of unk) { const c = chip(String(v), `#${v}`, "Unbekannter Wert (bleibt erhalten)", true, f); c.classList.add("unknown"); c.dataset.raw = v; box.appendChild(c); }
+    for (const v of unk) { const c = chip(String(v), `#${v}`, t("unknownValue"), true, f); c.classList.add("unknown"); c.dataset.raw = v; box.appendChild(c); }
     wrap.appendChild(box);
   }
   setTimeout(() => countChips(wrap, f), 0);
@@ -486,7 +791,7 @@ function chip(name, text, desc, on, f) {
   c.onclick = () => {
     const wrap = c.closest(".f");
     const n = wrap.querySelectorAll(".tagchip.on").length;
-    if (!c.classList.contains("on") && f.max_length && n >= f.max_length) { toast(`Maximal ${f.max_length} Einträge`, true); return; }
+    if (!c.classList.contains("on") && f.max_length && n >= f.max_length) { toast(t("maxEntries", { n: f.max_length }), true); return; }
     c.classList.toggle("on");
     countChips(wrap, f);
     changed();
@@ -497,7 +802,7 @@ function chip(name, text, desc, on, f) {
 function countChips(el, f) {
   const wrap = el.closest ? el.closest(".f") || el : el;
   const cnt = wrap.querySelector("[data-counter]");
-  if (cnt) cnt.textContent = `${wrap.querySelectorAll(".tagchip.on").length}/${f.max_length || "∞"} gewählt`;
+  if (cnt) cnt.textContent = t("selected", { n: wrap.querySelectorAll(".tagchip.on").length, max: f.max_length || "∞" });
 }
 
 function markSet(w) {
@@ -572,22 +877,26 @@ async function preview() {
   try {
     const r = await api("/api/preview", { body: collect() });
     updateRegions(r.regions);
-    const msgs = [];
-    for (const e of (r.validation && r.validation.errors) || []) msgs.push({ cls: "err", text: e });
-    for (const w of ((r.validation && r.validation.warnings) || []).filter((w) => !/recommended/.test(w))) msgs.push({ cls: "warn", text: w });
-    const missing = ((r.validation && r.validation.warnings) || []).filter((w) => /recommended/.test(w)).map((w) => w.match(/'(.+)'/)?.[1]).filter(Boolean);
-    if (missing.length) msgs.push({ cls: "warn", text: "Empfohlen, aber leer: " + missing.map((n) => DE[n] || n).join(", ") });
-    showMessages(msgs);
+    const v = r.validation;
+    setMsgs(() => {
+      const msgs = [];
+      for (const e of (v && v.errors) || []) msgs.push({ cls: "err", text: e });
+      for (const w of ((v && v.warnings) || []).filter((w) => !/recommended/.test(w))) msgs.push({ cls: "warn", text: w });
+      const missing = ((v && v.warnings) || []).filter((w) => /recommended/.test(w)).map((w) => w.match(/'(.+)'/)?.[1]).filter(Boolean);
+      if (missing.length) msgs.push({ cls: "warn", text: t("recommendedEmpty", { list: missing.map(labelFor).join(", ") }) });
+      return msgs;
+    });
     $("#write").disabled = !connected;
   } catch (e) {
-    showMessages([{ cls: "err", text: e.message }]);
+    const text = e.message;
+    setMsgs(() => [{ cls: "err", text }]);
     $("#write").disabled = true;
   }
 }
 
 function updateSummary() {
   const { main, aux } = collect();
-  $("#sum-title").textContent = main.material_name || "(ohne Namen)";
+  $("#sum-title").textContent = main.material_name || t("noName");
   $("#sum-sub").textContent = [main.brand_name, main.material_type, main.material_class].filter(Boolean).join(" · ");
   const col = main.primary_color;
   $("#sum-swatch").style.setProperty("--sw", col ? (col.length === 9 ? col : col + "ff") : "transparent");
@@ -598,13 +907,13 @@ function updateSummary() {
 function applyTypeDefaults() {
   const type = document.getElementById("main-material_type")?.value;
   const def = fieldDefs("main").find((f) => f.name === "material_type")?.items.find((i) => i.name === type);
-  if (!def || !def.defaults) { toast("Kein Materialtyp mit Standardwerten gewählt", true); return; }
+  if (!def || !def.defaults) { toast(t("noTypeDefaults"), true); return; }
   let n = 0;
   for (const [k, v] of Object.entries(def.defaults)) {
     const el = document.getElementById("main-" + k);
     if (el && el.value === "") { el.value = v; markSet(el.closest(".f")); n++; }
   }
-  toast(n ? `${n} Standardwerte übernommen` : "Alle Felder waren schon gesetzt");
+  toast(n ? t("defaultsApplied", { n }) : t("allSet"));
   changed();
 }
 
@@ -616,13 +925,15 @@ async function computeUuids() {
       const el = document.getElementById("main-" + k);
       if (el && !el.value) { el.value = v; markSet(el.closest(".f")); n++; }
     }
-    toast(n ? `${n} UUID(s) eingetragen` : "Keine leeren UUID-Felder (oder Marke/Name fehlen)");
+    toast(n ? t("uuidsFilled", { n }) : t("noEmptyUuids"));
     changed();
   } catch (e) { toast(e.message, true); }
 }
 
 // ------------------------------------------------------------------ init --
 async function init() {
+  document.querySelectorAll(".lang-btn").forEach((b) => (b.onclick = () => setLang(b.dataset.lang)));
+  setLang(lang);
   document.querySelectorAll(".seg-btn").forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
   $("#ports-refresh").onclick = loadPorts;
   $("#ble-scan").onclick = bleScan;
@@ -637,7 +948,7 @@ async function init() {
   $("#ov-cancel").onclick = cancelOp;
   try {
     schema = (await api("/api/schema")).schema;
-  } catch (e) { toast("Schema konnte nicht geladen werden: " + e.message, true); return; }
+  } catch (e) { toast(t("schemaFailed", { e: e.message }), true); return; }
   await loadPorts();
   const s = await refreshStatus();
   if (s && s.tag) showTag(s.tag);

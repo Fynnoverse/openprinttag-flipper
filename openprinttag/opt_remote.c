@@ -4,6 +4,7 @@
  * and editing happens on the PC. See opt_app.h for the byte protocol.
  */
 #include "opt_app.h"
+#include "opt_i18n.h"
 
 #define TAG "OptRemote"
 
@@ -85,12 +86,12 @@ static void handle_command(OptApp* app) {
         notification_message(app->notifications, &sequence_blink_stop);
     }
     if(cmd == 0x03) { /* CANCEL */
-        remote_set_status(app, "Cancelled.\nWaiting for PC...");
+        remote_set_status(app, opt_tr(S_PcCancelled));
         remote_send_text(app, 0x90, "cancelled");
         return;
     }
     if(cmd == 0x01) { /* READ */
-        remote_set_status(app, "READ\nHold tag to the back");
+        remote_set_status(app, opt_tr(S_PcRead));
         notification_message(app->notifications, &sequence_blink_start_cyan);
         remote_send_text(app, 0x90, "waiting for tag");
         opt_nfc_start_read(app);
@@ -107,7 +108,7 @@ static void handle_command(OptApp* app) {
         if(app->remote_len > OPT_MAX_MEM) app->remote_len = OPT_MAX_MEM;
         memcpy(app->remote_img, arg + 9, app->remote_len);
         app->remote_raw = true;
-        remote_set_status(app, "WRITE\nHold tag to the back");
+        remote_set_status(app, opt_tr(S_PcWrite));
         notification_message(app->notifications, &sequence_blink_start_magenta);
         remote_send_text(app, 0x90, "waiting for tag");
         opt_nfc_start_write(app);
@@ -120,8 +121,8 @@ void opt_scene_remote_on_enter(void* ctx) {
     OptApp* app = ctx;
     Popup* p = app->popup;
     popup_reset(p);
-    popup_set_header(p, "OpenPrintTag PC mode", 64, 4, AlignCenter, AlignTop);
-    remote_set_status(app, "Connected to PC.\nWaiting for commands...");
+    popup_set_header(p, opt_tr(S_PcHeader), 64, 4, AlignCenter, AlignTop);
+    remote_set_status(app, opt_tr(S_PcConnected));
     view_dispatcher_switch_to_view(app->vd, OptViewPopup);
 }
 
@@ -148,7 +149,7 @@ bool opt_scene_remote_on_event(void* ctx, SceneManagerEvent ev) {
         if(n > OPT_MAX_MEM - 11) n = OPT_MAX_MEM - 11;
         memcpy(b + 11, app->rx_mem, n);
         remote_send(app, 0x81, b, 11 + n);
-        remote_set_status(app, "Tag read, sent to PC.\nWaiting for commands...");
+        remote_set_status(app, opt_tr(S_PcTagRead));
         break;
     }
     case OptEvTagWritten: {
@@ -165,10 +166,10 @@ bool opt_scene_remote_on_event(void* ctx, SceneManagerEvent ev) {
             size_t n = strlen(app->result_msg);
             memcpy(b + 10, app->result_msg, n);
             remote_send(app, 0x82, b, 10 + n);
-            remote_set_status(app, "Write OK.\nWaiting for commands...");
+            remote_set_status(app, opt_tr(S_PcWriteOk));
         } else {
             remote_send_text(app, 0xE0, app->result_msg);
-            remote_set_status(app, "Write FAILED.\nWaiting for commands...");
+            remote_set_status(app, opt_tr(S_PcWriteFailed));
         }
         break;
     }

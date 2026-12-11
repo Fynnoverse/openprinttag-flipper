@@ -13,6 +13,8 @@ import logging
 import struct
 import time
 
+from . import i18n
+
 log = logging.getLogger("flipper")
 
 # ---------------------------------------------------------------- protobuf --
@@ -167,10 +169,7 @@ class SerialTransport(Transport):
                 buf += ser.read(ser.in_waiting or 1)
             if b"start_rpc_session\r\n" not in buf:
                 ser.close()
-                raise ConnectionError(
-                    "Flipper CLI did not answer. Close qFlipper / lab.flipper.net and make sure "
-                    "the Flipper is unlocked."
-                )
+                raise i18n.error(ConnectionError, "cli_no_answer")
             rest = buf.split(b"start_rpc_session\r\n", 1)[1]
             return ser, rest
 
@@ -217,14 +216,6 @@ BLE_CHAR_FLOW = "19ed82ae-ed21-4c9d-4145-228e63fe0000"  # free RX buffer, uint32
 BLE_CHAR_STATUS = "19ed82ae-ed21-4c9d-4145-228e64fe0000"  # RPC session status
 
 
-PAIR_HINT = (
-    "Bluetooth-Verbindung fehlgeschlagen. Der Flipper muss einmal im Betriebssystem gekoppelt sein: "
-    "Windows-Einstellungen > Bluetooth und Geräte > Gerät hinzufügen > Bluetooth > Flipper wählen und die "
-    "PIN eingeben, die der Flipper anzeigt. Danach hier erneut verbinden. "
-    "Ist der Flipper gerade mit dem Handy verbunden, dort erst trennen."
-)
-
-
 class BleTransport(Transport):
     """Bluetooth LE serial profile. The RPC session opens automatically on connect."""
 
@@ -265,7 +256,7 @@ class BleTransport(Transport):
             await self._setup()
         except Exception as e:
             await self.close()
-            raise ConnectionError(PAIR_HINT + f" (Details: {e.__class__.__name__}: {e})") from e
+            raise i18n.error(ConnectionError, "ble_pair_hint", details=f"{e.__class__.__name__}: {e}") from e
 
     async def _setup(self):
         def on_flow(_c, data: bytearray):
@@ -333,7 +324,7 @@ class FlipperRPC:
             self.connected = False
             for f in self._pending.values():
                 if not f.done():
-                    f.set_exception(ConnectionError("Flipper disconnected"))
+                    f.set_exception(i18n.error(ConnectionError, "flipper_disconnected"))
             self._pending.clear()
             if self.on_disconnect:
                 self.on_disconnect()
@@ -373,7 +364,7 @@ class FlipperRPC:
 
     async def request(self, field: int, content: bytes = b"", timeout: float = 10.0) -> dict:
         if not self.connected:
-            raise ConnectionError("not connected")
+            raise i18n.error(ConnectionError, "not_connected")
         cid = self._next_id
         self._next_id = self._next_id % 0xFFFFFF + 1
         fut = asyncio.get_running_loop().create_future()
@@ -445,16 +436,16 @@ class OptDevice:
                 await self.rpc.app_start(app_path, "RPC")
         except RpcError as e:
             if "LOCKED" in str(e):
-                raise DeviceError("Another app is open on the Flipper. Close it (back to the main screen) and retry.")
+                raise i18n.error(DeviceError, "app_locked")
             if "INVALID_PARAMETERS" in str(e):
-                raise DeviceError(f"App not found on the Flipper: {app_path}")
-            raise DeviceError(f"Could not start the app: {e}")
+                raise i18n.error(DeviceError, "app_not_found", path=app_path)
+            raise i18n.error(DeviceError, "app_cant_start", error=str(e))
         try:
             state = await asyncio.wait_for(self.rpc.app_state_queue.get(), 5)
         except asyncio.TimeoutError:
-            raise DeviceError("App started but did not enter PC mode (old app version?)")
+            raise i18n.error(DeviceError, "app_no_pc_mode")
         if state != 1:
-            raise DeviceError("App closed right after start")
+            raise i18n.error(DeviceError, "app_closed")
         await self.rpc.data_exchange(bytes([CMD_PING]))
         rsp = await self._wait({RSP_PONG}, 5)
         return rsp[1] if len(rsp) > 1 else 0
@@ -489,7 +480,7 @@ class OptDevice:
                 msg = await self._wait({RSP_READ_OK}, timeout)
             except asyncio.TimeoutError:
                 await self.cancel()
-                raise DeviceError("No tag detected (timeout)")
+                raise i18n.error(DeviceError, "no_tag")
             p = msg[1:]
             uid = p[0:8]
             block_count = p[8] | (p[9] << 8)
@@ -505,7 +496,7 @@ class OptDevice:
                 msg = await self._wait({RSP_WRITE_OK}, timeout)
             except asyncio.TimeoutError:
                 await self.cancel()
-                raise DeviceError("No tag detected (timeout)")
+                raise i18n.error(DeviceError, "no_tag")
             p = msg[1:]
             return {"uid": p[0:8], "written": p[8] | (p[9] << 8), "message": p[10:].decode(errors="replace")}
 

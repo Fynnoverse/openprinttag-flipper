@@ -13,6 +13,8 @@ from pathlib import Path
 
 import yaml
 
+from . import i18n
+
 VENDOR = Path(__file__).resolve().parent / "vendor" / "openprinttag"
 DATA = VENDOR / "data"
 CONFIG = DATA / "config_nfcv.yaml"
@@ -104,7 +106,7 @@ def decode(image: bytes) -> dict:
         rec = _record(image)
     except Exception as e:
         blank = len(image) >= 4 and image[0] not in (0xE1, 0xE2)
-        return {"ok": False, "blank": blank, "error": f"Keine OpenPrintTag-Daten: {e}"}
+        return {"ok": False, "blank": blank, "error": i18n.t("no_opt_data", details=str(e)), "error_detail": str(e)}
 
     result: dict = {"ok": True, "uri": rec.uri, "regions": {}}
     for name in ("main", "aux"):
@@ -175,9 +177,11 @@ def encode(base: bytes | None, main: dict, aux: dict | None, block_count: int = 
         if rec.aux_region is not None and aux is not None:
             _apply(rec.aux_region, aux)
     except AssertionError as e:
-        raise EncodeError(str(e) or "Wert ungültig oder Daten zu groß für den Bereich")
+        if str(e):
+            raise EncodeError(str(e))
+        raise i18n.error(EncodeError, "invalid_or_too_big")
     except KeyError as e:
-        raise EncodeError(f"Unbekannter Wert {e}")
+        raise i18n.error(EncodeError, "unknown_value", value=str(e))
     except Exception as e:
         raise EncodeError(f"{e.__class__.__name__}: {e}")
     return bytes(buf)
@@ -288,7 +292,7 @@ def parse_flipper_nfc(text: str) -> dict:
 
     data = get("Data Content")
     if not data:
-        raise ValueError("Keine 'Data Content'-Zeile (kein ISO15693-Dump?)")
+        raise i18n.error(ValueError, "nfc_no_data")
     mem = bytes.fromhex(data.replace(" ", ""))
     uid = get("UID")
     bc = get("Block Count")

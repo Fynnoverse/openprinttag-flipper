@@ -87,6 +87,22 @@
     preview = d;
   };
 
+  // The server reports its state in English words; show them in the page's language.
+  const statusKeys: Record<string, string> = {
+    connecting: 'status.connecting',
+    connected: 'status.connected',
+    disconnected: 'status.disconnected',
+    'not connected': 'status.notConnected',
+    pairing: 'status.pairing',
+    'enter the PIN shown on the Flipper': 'status.pin',
+    'closing the app that is still open on the Flipper': 'status.closingApp',
+    'waiting for tag': 'status.waitingTag',
+    cancelled: 'status.cancelled',
+  };
+  const statusText = (raw: string) => (statusKeys[raw] ? t(`openprinttag.${statusKeys[raw]}`) : raw);
+  const kindText = (kind: string) =>
+    ['read', 'write', 'connect', 'pair'].includes(kind) ? t(`openprinttag.kind.${kind}`) : kind;
+
   const refresh = async () => {
     try {
       const s = await api.state(host.signal);
@@ -100,7 +116,7 @@
         loaded = true;
       }
       if (finished) {
-        if (s.job.error) say(t('openprinttag.tag.failed', { kind: s.job.kind, error: s.job.error }), true);
+        if (s.job.error) say(t('openprinttag.tag.failed', { kind: kindText(s.job.kind), error: statusText(s.job.error) }), true);
         else if (s.job.kind === 'read') say(t(s.tag?.decoded.ok ? 'openprinttag.tag.readOk' : 'openprinttag.tag.blank'));
         else if (s.job.kind === 'pair') say(t('openprinttag.conn.paired'));
         else if (s.job.message) say(s.job.message);
@@ -500,7 +516,7 @@
             {/if}
             <Button variant="secondary" disabled={!st?.connected} onclick={() => act(api.disconnect)}>{t('openprinttag.conn.disconnect')}</Button>
           </div>
-          {#if st?.status && !st.connected}<p class="text-xs text-muted-foreground">{st.status}</p>{/if}
+          {#if st?.status && !st.connected}<p class="text-xs text-muted-foreground">{statusText(st.status)}</p>{/if}
         </CardContent>
       </Card>
 
@@ -509,7 +525,7 @@
         <CardHeader><CardTitle>{t('openprinttag.tag.title')}</CardTitle></CardHeader>
         <CardContent class="flex flex-col gap-2">
           {#if holdText}
-            <Alert variant="info"><AlertDescription>{st?.status && st.status !== 'connected' ? st.status : t('openprinttag.tag.hold')}</AlertDescription></Alert>
+            <Alert variant="info"><AlertDescription>{st?.status && st.status !== 'connected' ? statusText(st.status) : t('openprinttag.tag.hold')}</AlertDescription></Alert>
             <Button variant="secondary" onclick={() => act(api.cancel)}>{t('openprinttag.tag.cancel')}</Button>
           {:else}
             <Button disabled={!st?.connected || busy} onclick={() => act(api.read)}>{t('openprinttag.tag.read')}</Button>
