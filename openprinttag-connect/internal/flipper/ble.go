@@ -36,6 +36,27 @@ func mustUUID(s string) bluetooth.UUID {
 	return u
 }
 
+// ErrNotFlipperBLE reports a Bluetooth device that does not identify itself
+// as a Flipper Zero.
+var ErrNotFlipperBLE = errors.New("That Bluetooth device is not a Flipper Zero: it neither has a Flipper name nor offers the Flipper serial service.")
+
+// hasSerialService reports whether a device's service UUIDs, as BlueZ lists
+// them, include the Flipper serial service.
+func hasSerialService(uuids []string) bool {
+	for _, u := range uuids {
+		if strings.EqualFold(strings.TrimSpace(u), bleSerialService) {
+			return true
+		}
+	}
+	return false
+}
+
+// looksLikeFlipper is what a search goes by: a name starting with "Flipper"
+// or the Flipper serial service among the advertised UUIDs.
+func looksLikeFlipper(name string, uuids []string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(name)), "flipper") || hasSerialService(uuids)
+}
+
 // BLEDevice is a device found by ScanBLE.
 type BLEDevice struct {
 	Address string `json:"address"`

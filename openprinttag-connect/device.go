@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -32,6 +33,36 @@ func listPorts() ([]flipper.PortInfo, error) { return flipper.ListSerialPorts() 
 
 func scanBLE(ctx context.Context, d time.Duration) ([]flipper.BLEDevice, error) {
 	return flipper.ScanBLE(ctx, d)
+}
+
+// rememberFlippers keeps the addresses a search identified as a Flipper; only
+// those may be paired.
+func (s *server) rememberFlippers(devices []flipper.BLEDevice) {
+	found := map[string]bool{}
+	for _, d := range devices {
+		if d.Flipper {
+			found[strings.ToUpper(strings.TrimSpace(d.Address))] = true
+		}
+	}
+	s.mu.Lock()
+	s.flippers = found
+	s.mu.Unlock()
+}
+
+// scannedFlipper answers the address as the search reported it, and whether
+// the last search identified it as a Flipper.
+func (s *server) scannedFlipper(address string) (string, bool) {
+	addr := strings.ToUpper(strings.TrimSpace(address))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return addr, s.flippers[addr]
+}
+
+// setAccess hands the routes the host's answer to who may do what.
+func (s *server) setAccess(access accessChecker) {
+	s.mu.Lock()
+	s.access = access
+	s.mu.Unlock()
 }
 
 // openDevice connects over kind ("usb" or "ble"), starts the app and calls

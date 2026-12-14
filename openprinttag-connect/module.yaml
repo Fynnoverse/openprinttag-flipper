@@ -4,7 +4,7 @@
 name: openprinttag
 title: OpenPrintTag (Flipper Zero)
 kind: sink
-version: 0.1.2
+version: 0.1.3
 license: MIT
 summary: Reads, edits and writes OpenPrintTag filament tags with a Flipper Zero attached to the server over USB or Bluetooth.
 codeowner: Fynnoverse
@@ -25,11 +25,18 @@ options:
   - key: app_path
     type: string
     default: "/ext/apps/NFC/openprinttag.fap"
-    summary: Where the OpenPrintTag app lives on the Flipper's SD card.
+    summary: Where the OpenPrintTag app lives on the Flipper's SD card, a .fap under /ext/apps/; any other value falls back to the default.
   - key: autoconnect
     type: string
     default: ""
     summary: Connection opened when the module starts, such as usb:/dev/ttyACM0 or ble:80:E1:26:xx:xx:xx; empty connects nothing until someone presses Connect.
+
+# Every route asks whether the person calling may take its action on this
+# module's kind: view_resource to read, operate_resource to use the Flipper or
+# change data. The module only asks; it takes neither as itself.
+checks:
+  - view_resource
+  - operate_resource
 
 needs:
   # links.json: which tag belongs to which Materials spool, and the last connection.

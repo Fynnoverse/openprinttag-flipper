@@ -128,8 +128,8 @@ export const apiOn = (host: ModuleHost) => {
   return {
     state: (signal?: AbortSignal) => own('GET', '/status', {}, signal) as Promise<State>,
     schema: () => own('GET', '/schema') as Promise<Schema>,
-    ports: () => own('GET', '/ports') as Promise<{ ports: Port[] }>,
-    scan: () => own('GET', '/ble/devices') as Promise<{ devices: BleDevice[] }>,
+    ports: () => own('POST', '/ports', { body: {} }) as Promise<{ ports: Port[] }>,
+    scan: () => own('POST', '/ble/devices', { body: {} }) as Promise<{ devices: BleDevice[] }>,
     connect: (body: { type: string; port?: string; address?: string }) =>
       own('POST', '/connect', { body }) as Promise<State>,
     pair: (address: string) => own('POST', '/ble/pair', { body: { address } }) as Promise<State>,

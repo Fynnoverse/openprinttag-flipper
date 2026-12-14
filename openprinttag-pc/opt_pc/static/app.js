@@ -292,7 +292,7 @@ const $ = (s) => document.querySelector(s);
 async function api(path, opts = {}) {
   const init = { method: opts.method || (opts.body !== undefined ? "POST" : "GET"), headers: { "X-Lang": lang } };
   if (opts.body !== undefined) {
-    if (opts.raw) init.body = opts.body;
+    if (opts.raw) { init.body = opts.body; init.headers["Content-Type"] = "application/octet-stream"; }
     else { init.body = JSON.stringify(opts.body); init.headers["Content-Type"] = "application/json"; }
   }
   const r = await fetch(path, init);

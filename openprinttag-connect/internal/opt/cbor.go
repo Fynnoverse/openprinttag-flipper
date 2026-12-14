@@ -54,19 +54,34 @@ type compactFloat struct{ v any }
 type labArray struct{ items []any }
 
 // cborMap is an insertion-ordered map with Python dict key semantics.
+// idx maps hashKey of each key to its position, so a lookup does not hash every
+// key again (a tag with many keys must not cost quadratic time). Keys are
+// decoded immutable, so their hash does not change after they are stored.
 type cborMap struct {
 	keys []any
 	vals []any
+	idx  map[string]int
 }
 
 func (m *cborMap) Len() int { return len(m.keys) }
 
-func (m *cborMap) index(k any) int {
-	hk := hashKey(k)
-	for i, kk := range m.keys {
-		if hashKey(kk) == hk {
-			return i
+// reindex builds idx for a map whose keys were set without it.
+func (m *cborMap) reindex() {
+	m.idx = make(map[string]int, len(m.keys))
+	for i, k := range m.keys {
+		hk := hashKey(k)
+		if _, dup := m.idx[hk]; !dup {
+			m.idx[hk] = i
 		}
+	}
+}
+
+func (m *cborMap) index(k any) int {
+	if m.idx == nil {
+		m.reindex()
+	}
+	if i, ok := m.idx[hashKey(k)]; ok {
+		return i
 	}
 	return -1
 }
@@ -74,10 +89,15 @@ func (m *cborMap) index(k any) int {
 // Set behaves like Python's d[k] = v (keeps the original key object and its
 // position when an equal key is already present).
 func (m *cborMap) Set(k, v any) {
-	if i := m.index(k); i >= 0 {
+	if m.idx == nil {
+		m.reindex()
+	}
+	hk := hashKey(k)
+	if i, ok := m.idx[hk]; ok {
 		m.vals[i] = v
 		return
 	}
+	m.idx[hk] = len(m.keys)
 	m.keys = append(m.keys, k)
 	m.vals = append(m.vals, v)
 }
@@ -96,6 +116,7 @@ func (m *cborMap) Delete(k any) bool {
 	}
 	m.keys = append(m.keys[:i], m.keys[i+1:]...)
 	m.vals = append(m.vals[:i], m.vals[i+1:]...)
+	m.idx = nil // positions after i moved; rebuilt on the next lookup
 	return true
 }
 

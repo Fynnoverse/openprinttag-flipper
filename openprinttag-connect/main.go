@@ -18,6 +18,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/prusa3d/prusa-connect/sdk/accessapi"
 	"github.com/prusa3d/prusa-connect/sdk/extension"
 	"github.com/prusa3d/prusa-connect/sdk/routesapi"
 	"github.com/prusa3d/prusa-connect/sdk/wire"
@@ -93,6 +94,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("build the session: %w", err)
 	}
+	srv.setAccess(accessapi.NewClient(conn))
 
 	fmt.Fprintf(os.Stderr, "%s %s is serving on stdio as pid %d\n", name, release, os.Getpid())
 	if err = conn.Serve(ctx); err != nil {

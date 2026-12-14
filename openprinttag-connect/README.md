@@ -11,7 +11,7 @@ writes OpenPrintTag NFC tags with a **Flipper Zero** attached to the Connect ser
 **Bluetooth**, for example on a Raspberry Pi 5 (see [Where it runs](#where-it-runs)).
 
 - **OpenPrintTag** page in the Connect sidebar: connect the Flipper, read a tag, edit every field,
-  write it back, load `.bin` / Flipper `.nfc`, export `.bin`.
+  write it back, load `.bin` / Flipper `.nfc` (images up to 4 KiB), export `.bin`.
 - Works with Prusa's **Materials** module (optional, tested with 0.3.1):
   - **add** a read tag **as a spool** (material from the catalogue – or a new custom material –, weights,
     remaining weight),
@@ -60,7 +60,7 @@ missing and the page says the Materials module is not available. Install it from
 Copy the release folder (`release/`, made by `./build.sh` or `make release`) to the Pi, then run there:
 
 ```sh
-prusa-connect module add github.com/fynnoverse/openprinttag-connect@0.1.2 -from ./release -approve
+prusa-connect module add github.com/fynnoverse/openprinttag-connect@0.1.3 -from ./release -approve
 ```
 
 `-approve` enables the module and grants its data directory (it holds `links.json` with the tag↔spool
@@ -92,13 +92,21 @@ Then install as the service user, from the service's working directory (`/var/li
 sudo cp -r release /tmp/openprinttag-release
 sudo chown -R prusa-connect: /tmp/openprinttag-release
 cd /var/lib/prusa-connect
-sudo -u prusa-connect ./bin/prusa-connect module add github.com/fynnoverse/openprinttag-connect@0.1.2 -from /tmp/openprinttag-release -approve
+sudo -u prusa-connect ./bin/prusa-connect module add github.com/fynnoverse/openprinttag-connect@0.1.3 -from /tmp/openprinttag-release -approve
 sudo systemctl restart prusa-connect
 ```
 
+#### Who may use it
+
+Every route asks Connect whether the person calling may do it. Reading the state, the field
+schema and the links takes `view_resource` on sink modules (role viewer). Everything that uses
+the Flipper or changes data (ports, Bluetooth search, connect, pair, read, write, links) takes
+`operate_resource` (role operator). Install with `-approve` so the module may ask both.
+
 #### USB
 
-The user Connect runs as needs access to the serial port (usually `/dev/ttyACM0`):
+The user Connect runs as needs access to the serial port (usually `/dev/ttyACM0`). The extension
+opens only a port that reports itself as a Flipper Zero (USB 0483:5740):
 
 ```sh
 sudo usermod -aG dialout <connect-user>   # then restart the service
@@ -108,6 +116,10 @@ sudo usermod -aG dialout <connect-user>   # then restart the service
 
 The Flipper pairs with a PIN. On Linux this works right in the extension: Bluetooth → Scan → choose the
 Flipper → **Pair** → type the PIN the Flipper shows. The Connect user needs the group `bluetooth`.
+Only a device the search marks as a Flipper can be paired, and it is trusted only once it offered the
+Flipper serial service. If the device it has just paired does not offer that service, the extension
+removes that new pairing again; it never removes an older one: if the Flipper forgot this server,
+remove the old one with `bluetoothctl remove <ADDRESS>` and pair again.
 Alternatively, once on the Pi:
 
 ```sh
@@ -121,7 +133,8 @@ bluetoothctl
 ```
 
 Bluetooth must be on on the Flipper, and it must not be connected to a phone. Then in Connect:
-OpenPrintTag → Bluetooth → Scan → choose the Flipper → Connect.
+OpenPrintTag → Bluetooth → Scan → choose the Flipper → Connect. Connect opens only a device the last
+search marked as a Flipper, or the Flipper this server was connected to before.
 
 #### Connecting automatically
 
@@ -207,7 +220,7 @@ bearbeitet und schreibt OpenPrintTag-NFC-Tags mit einem **Flipper Zero**, der am
 hängt – per **USB** oder **Bluetooth**, zum Beispiel an einem Raspberry Pi 5 (siehe [Wo sie läuft](#wo-sie-läuft)).
 
 - Seite **OpenPrintTag** in der Connect-Seitenleiste: Flipper verbinden, Tag lesen, alle Felder
-  bearbeiten, auf den Tag schreiben, `.bin`/Flipper-`.nfc` laden, `.bin` exportieren.
+  bearbeiten, auf den Tag schreiben, `.bin`/Flipper-`.nfc` laden (Abbilder bis 4 KiB), `.bin` exportieren.
 - Zusammenarbeit mit dem Prusa-Modul **Materials** (optional, getestet mit 0.3.1):
   - gelesenen Tag **als Spule anlegen** (Material aus dem Katalog – oder als neues eigenes Material –,
     Gewichte, Restgewicht),
@@ -257,7 +270,7 @@ Spulen-Funktionen fehlen, und die Seite meldet, dass das Materials-Modul nicht v
 Release-Ordner (`release/`, entsteht mit `./build.sh` oder `make release`) auf den Pi kopieren, dann dort:
 
 ```sh
-prusa-connect module add github.com/fynnoverse/openprinttag-connect@0.1.2 -from ./release -approve
+prusa-connect module add github.com/fynnoverse/openprinttag-connect@0.1.3 -from ./release -approve
 ```
 
 `-approve` schaltet das Modul ein und gibt ihm sein Datenverzeichnis (dort liegt `links.json`
@@ -290,13 +303,21 @@ startet der Dienst mit `-config <Datei>`, diese Option ergänzen:
 sudo cp -r release /tmp/openprinttag-release
 sudo chown -R prusa-connect: /tmp/openprinttag-release
 cd /var/lib/prusa-connect
-sudo -u prusa-connect ./bin/prusa-connect module add github.com/fynnoverse/openprinttag-connect@0.1.2 -from /tmp/openprinttag-release -approve
+sudo -u prusa-connect ./bin/prusa-connect module add github.com/fynnoverse/openprinttag-connect@0.1.3 -from /tmp/openprinttag-release -approve
 sudo systemctl restart prusa-connect
 ```
 
+#### Wer sie nutzen darf
+
+Jede Route fragt Connect, ob die aufrufende Person das darf. Zustand, Feldschema und Verknüpfungen
+lesen braucht `view_resource` auf Sink-Module (Rolle Betrachter). Alles, was den Flipper nutzt oder
+Daten ändert (Ports, Bluetooth-Suche, Verbinden, Koppeln, Lesen, Schreiben, Verknüpfungen), braucht
+`operate_resource` (Rolle Bediener). Mit `-approve` installieren, damit das Modul beides fragen darf.
+
 #### USB
 
-Der Benutzer, unter dem Connect läuft, braucht Zugriff auf den seriellen Port (meist `/dev/ttyACM0`):
+Der Benutzer, unter dem Connect läuft, braucht Zugriff auf den seriellen Port (meist `/dev/ttyACM0`).
+Die Erweiterung öffnet nur einen Port, der sich als Flipper Zero meldet (USB 0483:5740):
 
 ```sh
 sudo usermod -aG dialout <connect-benutzer>   # danach Dienst neu starten
@@ -306,7 +327,11 @@ sudo usermod -aG dialout <connect-benutzer>   # danach Dienst neu starten
 
 Der Flipper koppelt per PIN-Eingabe. Auf Linux geht das direkt in der Erweiterung: Bluetooth →
 Suchen → Flipper wählen → **Koppeln** → die PIN eingeben, die der Flipper zeigt. Der Connect-Benutzer
-braucht dafür die Gruppe `bluetooth`. Alternativ einmalig auf dem Pi:
+braucht dafür die Gruppe `bluetooth`. Koppeln lässt sich nur ein Gerät, das die Suche als Flipper
+markiert, und vertraut wird ihm erst, wenn es den seriellen Dienst des Flippers anbietet. Bietet das
+gerade gekoppelte Gerät diesen Dienst nicht an, löscht die Erweiterung diese neue Kopplung wieder;
+eine ältere löscht sie nie: Hat der Flipper diesen Server vergessen, die alte Kopplung mit
+`bluetoothctl remove <ADRESSE>` entfernen und neu koppeln. Alternativ einmalig auf dem Pi:
 
 ```sh
 bluetoothctl
@@ -319,7 +344,9 @@ bluetoothctl
 ```
 
 Bluetooth am Flipper muss an sein, und er darf nicht gerade mit dem Handy verbunden sein.
-Danach in Connect: OpenPrintTag → Bluetooth → Suchen → Flipper wählen → Verbinden.
+Danach in Connect: OpenPrintTag → Bluetooth → Suchen → Flipper wählen → Verbinden. Verbunden wird nur
+ein Gerät, das die letzte Suche als Flipper markiert hat, oder der Flipper, mit dem dieser Server
+schon verbunden war.
 
 #### Automatisch verbinden
 

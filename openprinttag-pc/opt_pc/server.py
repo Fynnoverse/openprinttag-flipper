@@ -82,6 +82,38 @@ def err(msg, status: int = 400, request=None, **kw):
     return web.json_response({"ok": False, "error": i18n.render(msg, lang), **kw}, status=status)
 
 
+def _local_hosts(port) -> set[str]:
+    """Host header values that name this server on the loopback interface."""
+    return {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}
+
+
+@web.middleware
+async def local_only(request, handler):
+    """Serves only requests meant for this local server.
+
+    The Host header must name the loopback address and the port the server
+    listens on, so a web page cannot reach it under its own name (DNS
+    rebinding). A request that changes something (not GET/HEAD) must come from
+    this server's own page when the browser sends an Origin, and must say what
+    it carries: JSON, or the raw file for /api/import. A form of another site
+    can send neither.
+    """
+    sock = request.transport.get_extra_info("sockname") if request.transport is not None else None
+    hosts = _local_hosts(sock[1]) if sock else set()
+    if (request.headers.get("Host") or "").lower() not in hosts:
+        return err("Forbidden: this server only answers http://127.0.0.1 on its own port.", 403, request=request)
+    if request.method not in ("GET", "HEAD"):
+        origin = request.headers.get("Origin")
+        if origin is not None and origin.lower() not in {"http://" + h for h in hosts}:
+            return err("Forbidden: the request did not come from this server's page.", 403, request=request)
+        if request.path.startswith("/api/"):
+            want = "application/octet-stream" if request.path == "/api/import" else "application/json"
+            got = (request.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if got != want:
+                return err(f"Unsupported content type: send {want}.", 415, request=request)
+    return await handler(request)
+
+
 def guarded(fn):
     async def wrapper(request):
         try:
@@ -301,7 +333,7 @@ async def on_shutdown(app):
 
 
 def make_app() -> web.Application:
-    app = web.Application(client_max_size=4 * 1024 * 1024)
+    app = web.Application(client_max_size=4 * 1024 * 1024, middlewares=[local_only])
     app.router.add_get("/", index)
     app.router.add_static("/static/", STATIC)
     r = app.router

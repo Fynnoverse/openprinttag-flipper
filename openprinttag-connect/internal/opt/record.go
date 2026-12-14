@@ -15,6 +15,9 @@ import (
 
 const mimeType = "application/vnd.openprinttag"
 
+// maxMetaSize is the largest memory region the specification allows.
+const maxMetaSize = 512
+
 type region struct {
 	name    string
 	offset  int // relative to payload start (as stored in meta; may be any int)
@@ -343,12 +346,18 @@ func metaInt(m *orderedMap, key string) (*int, error) {
 
 func (r *record) setupRegions() error {
 	payload := r.payload()
-	metaRaw, metaSize, err := cborLoad(payload)
+	// The meta section is read through a Region (len <= 512 assertion). Only
+	// the first 512 bytes are decoded, so a large payload is not parsed whole;
+	// a meta section that runs past them is that assertion, not a decode error.
+	metaRaw, metaSize, err := cborLoad(payload[:min(maxMetaSize, len(payload))])
 	if err != nil {
+		var de *cborDecodeError
+		if len(payload) > maxMetaSize && errors.As(err, &de) && strings.HasPrefix(de.msg, "premature end") {
+			return assertErr("Specification prohibits memory regions larger than 512 bytes")
+		}
 		return err
 	}
-	// The meta section is read through a Region (len <= 512 assertion).
-	if metaSize > 512 {
+	if metaSize > maxMetaSize {
 		return assertErr("Specification prohibits memory regions larger than 512 bytes")
 	}
 	metadata, err := metaFields.decodeMap(metaRaw, nil)

@@ -30,6 +30,61 @@ const (
 	pairTimeout    = 90 * time.Second
 )
 
+// NFC-V and NTAG tags hold at most about 2 KiB; an imported image is limited to
+// twice that, and the file (base64 in the body) to what a .nfc dump of such an
+// image takes. Links are limited so links.json stays small.
+const (
+	maxImportSize = 4 << 10
+	maxImportData = 64 << 10
+	maxLinks      = 5000
+)
+
+// checkImport refuses an imported tag larger than a tag can be, or with a
+// layout that does not fit its size.
+func checkImport(t *tagState) *fault.Fault {
+	tooLarge := func(reason string) *fault.Fault {
+		return BadRequest.New("the file is too large for a tag").With(fault.StringParam("reason", reason))
+	}
+	if len(t.Image) > maxImportSize {
+		return tooLarge(fmt.Sprintf("the image has %d bytes; a tag holds at most %d", len(t.Image), maxImportSize))
+	}
+	if t.BlockSize < 1 || t.BlockSize > 32 || t.BlockCount < 0 || t.BlockCount > maxImportSize/t.BlockSize {
+		return tooLarge(fmt.Sprintf("%d blocks of %d bytes is not a tag layout", t.BlockCount, t.BlockSize))
+	}
+	if len(t.UID) > 16 {
+		return BadRequest.New("not a Flipper NFC file").With(fault.StringParam("reason", "the UID is longer than 16 bytes"))
+	}
+	return nil
+}
+
+// validLinkKey reports whether key is what the page links a tag by: the
+// lowercase instance UUID (8-4-4-4-12 hex digits) or "uid-" and the tag's UID
+// in lowercase hex.
+func validLinkKey(key string) bool {
+	if uid, ok := strings.CutPrefix(key, "uid-"); ok {
+		return len(uid) >= 2 && len(uid) <= 32 && isLowerHex(uid)
+	}
+	parts := strings.Split(key, "-")
+	if len(parts) != 5 {
+		return false
+	}
+	for i, n := range []int{8, 4, 4, 4, 12} {
+		if len(parts[i]) != n || !isLowerHex(parts[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func isLowerHex(s string) bool {
+	for _, c := range s {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return s != ""
+}
+
 type job struct {
 	Kind     string    `json:"kind"` // read, write, connect
 	Running  bool      `json:"running"`
@@ -74,6 +129,8 @@ type server struct {
 	closed   bool
 	pinWant  bool        // a pairing waits for the PIN the Flipper shows
 	pinCh    chan uint32 // where POST /ble/pin delivers it
+	access   accessChecker
+	flippers map[string]bool // Bluetooth addresses the last search identified as a Flipper
 }
 
 func newServer(ctx context.Context) *server {
@@ -81,18 +138,48 @@ func newServer(ctx context.Context) *server {
 }
 
 func (s *server) configure(set Settings, dataDir string) {
+	if !validAppPath(set.AppPath) {
+		if set.AppPath != "" {
+			fmt.Fprintf(os.Stderr, "openprinttag: app_path %q is not /ext/apps/….fap; using %s\n", set.AppPath, defaultAppPath)
+		}
+		set.AppPath = defaultAppPath
+	}
 	s.mu.Lock()
 	s.settings = set
 	s.dataDir = dataDir
 	s.loadLinksLocked()
-	target := set.Autoconnect
-	if target == "" {
-		target = s.links.Last
-	}
 	s.mu.Unlock()
-	if target != "" && set.Autoconnect != "" {
-		go func() { _ = s.connect(target) }()
+	// The operator's autoconnect runs as a job like POST /connect, so it does
+	// not race a connect or pair the page starts.
+	if target := set.Autoconnect; target != "" {
+		if f := s.startJob("connect", func(context.Context) (string, error) {
+			if err := s.connect(target); err != nil {
+				return "", err
+			}
+			return "connected", nil
+		}); f != nil {
+			fmt.Fprintf(os.Stderr, "openprinttag: autoconnect to %s not started: %v\n", target, f)
+		}
 	}
+}
+
+// validAppPath reports whether p is a Flipper app under /ext/apps/: it ends in
+// .fap and has no "..", "." or empty segments.
+func validAppPath(p string) bool {
+	if !strings.HasPrefix(p, "/ext/apps/") || !strings.HasSuffix(p, ".fap") || len(p) > 255 {
+		return false
+	}
+	for _, seg := range strings.Split(p[1:], "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return false
+		}
+	}
+	for _, r := range p {
+		if r < 0x20 || r == 0x7f || r == '\\' {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *server) shutdown() {
@@ -240,38 +327,71 @@ func (s *server) connect(target string) error {
 
 	ctx, cancel := context.WithTimeout(s.ctx, connectTimeout)
 	defer cancel()
+	// mine and lost are guarded by s.mu. The link may drop before openDevice
+	// returns, and a later connect may have replaced s.dev; gone clears s.dev
+	// only while it still holds this device.
+	var (
+		mine device
+		lost bool
+	)
 	dev, err := openDevice(ctx, kind, addr, appPath, func(status string) {
 		s.mu.Lock()
 		s.status = status
 		s.mu.Unlock()
 	}, func() {
 		s.mu.Lock()
-		s.dev = nil
-		s.status = "disconnected"
-		s.mu.Unlock()
+		defer s.mu.Unlock()
+		lost = true
+		if mine != nil && s.dev == mine {
+			s.dev = nil
+			s.status = "disconnected"
+		}
 	})
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if err != nil {
+		s.mu.Lock()
 		s.status = "not connected"
+		s.mu.Unlock()
 		return err
 	}
-	if s.closed {
+	s.mu.Lock()
+	if s.closed || lost {
+		stopping := s.closed
+		s.mu.Unlock()
 		dev.Close()
-		return errors.New("the module is stopping")
+		if stopping {
+			return errors.New("the module is stopping")
+		}
+		return errors.New("the Flipper dropped the connection while the app started")
 	}
+	prev := s.dev
+	mine = dev
 	s.dev = dev
 	s.target = target
 	s.status = "connected"
 	s.links.Last = target
 	_ = s.saveLinksLocked()
+	s.mu.Unlock()
+	// Another connect finished in between; its device is not left open.
+	if prev != nil && prev != dev {
+		prev.Close()
+	}
 	return nil
+}
+
+// knownBLE reports whether address is the Bluetooth Flipper this module is or
+// was last connected to.
+func (s *server) knownBLE(address string) bool {
+	want := "ble:" + strings.ToUpper(strings.TrimSpace(address))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return strings.EqualFold(s.target, want) || strings.EqualFold(s.links.Last, want)
 }
 
 // ------------------------------------------------------------- views --
 
-func (s *server) tagView() map[string]any {
-	t := s.tag
+// tagView decodes t; callers do not hold s.mu (a tag is replaced, never
+// changed in place).
+func tagView(t *tagState) map[string]any {
 	if t == nil {
 		return nil
 	}
@@ -290,12 +410,11 @@ func (s *server) tagView() map[string]any {
 
 func (s *server) stateView() map[string]any {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	t := s.tag
 	st := map[string]any{
 		"connected":  s.dev != nil,
 		"status":     s.status,
 		"job":        s.job,
-		"tag":        s.tagView(),
 		"app_path":   s.settings.AppPath,
 		"persistent": s.dataDir != "",
 		"can_pair":   flipper.CanPair,
@@ -310,22 +429,26 @@ func (s *server) stateView() map[string]any {
 	} else if s.links.Last != "" {
 		st["target"] = s.links.Last
 	}
+	s.mu.Unlock()
+	// Decoding is outside the lock, so a slow decode does not hold up the
+	// other requests and the device callbacks.
+	st["tag"] = tagView(t)
 	return st
 }
 
 // ------------------------------------------------------------ routes --
 
 type fields struct {
-	Main         map[string]any `json:"main"`
-	Aux          map[string]any `json:"aux"`
-	SameTagOnly  bool           `json:"same_tag_only"`
-	Type         string         `json:"type"`
-	Port         string         `json:"port"`
-	Address      string         `json:"address"`
-	Name         string         `json:"name"`
-	Data         string         `json:"data"`
-	SpoolID      int64          `json:"spool_id"`
-	PIN          string         `json:"pin"`
+	Main        map[string]any `json:"main"`
+	Aux         map[string]any `json:"aux"`
+	SameTagOnly bool           `json:"same_tag_only"`
+	Type        string         `json:"type"`
+	Port        string         `json:"port"`
+	Address     string         `json:"address"`
+	Name        string         `json:"name"`
+	Data        string         `json:"data"`
+	SpoolID     int64          `json:"spool_id"`
+	PIN         string         `json:"pin"`
 }
 
 func readBody(r *http.Request) (fields, *fault.Fault) {
@@ -340,17 +463,30 @@ func readBody(r *http.Request) (fields, *fault.Fault) {
 	return f, nil
 }
 
-// encodeLocked builds the image the editor's fields describe on top of the
-// current tag (its layout and unknown fields are kept).
-func (s *server) encodeLocked(f fields) ([]byte, *fault.Fault) {
-	var base []byte
-	bc, bs := 80, 4
-	if s.tag != nil {
-		base = s.tag.Image
-		if s.tag.BlockCount > 0 {
-			bc, bs = s.tag.BlockCount, s.tag.BlockSize
-		}
+// currentTag is the editor's tag. It is replaced, never changed in place, so
+// the caller may use it after the lock is released.
+func (s *server) currentTag() *tagState {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.tag
+}
+
+// geometry is the block count and size of t, or those of a new tag.
+func geometry(t *tagState) (int, int) {
+	if t != nil && t.BlockCount > 0 {
+		return t.BlockCount, t.BlockSize
 	}
+	return 80, 4
+}
+
+// encodeTag builds the image the editor's fields describe on top of t (its
+// layout and unknown fields are kept). It runs without s.mu.
+func encodeTag(t *tagState, f fields) ([]byte, *fault.Fault) {
+	var base []byte
+	if t != nil {
+		base = t.Image
+	}
+	bc, bs := geometry(t)
 	main := f.Main
 	if main == nil {
 		main = map[string]any{}
@@ -364,8 +500,15 @@ func (s *server) encodeLocked(f fields) ([]byte, *fault.Fault) {
 
 func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
-	handle := func(pattern string, fn func(w http.ResponseWriter, r *http.Request) *fault.Fault) {
+	// Every route asks the host first whether the caller may take its action
+	// (access.go): view_resource to read, operate_resource to use the Flipper
+	// or change data.
+	handle := func(pattern, action string, fn func(w http.ResponseWriter, r *http.Request) *fault.Fault) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			if f := s.may(r, action); f != nil {
+				refuse(w, r, f)
+				return
+			}
 			if f := fn(w, r); f != nil {
 				refuse(w, r, f)
 			}
@@ -376,14 +519,16 @@ func (s *server) routes() http.Handler {
 		return nil
 	}
 
-	handle("GET /status", func(w http.ResponseWriter, _ *http.Request) *fault.Fault { return state(w) })
+	handle("GET /status", actionView, func(w http.ResponseWriter, _ *http.Request) *fault.Fault { return state(w) })
 
-	handle("GET /schema", func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
+	handle("GET /schema", actionView, func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
 		answer(w, http.StatusOK, opt.Schema())
 		return nil
 	})
 
-	handle("GET /ports", func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
+	// Listing the serial ports and searching for Bluetooth devices touch the
+	// server's hardware, so they are POST and take operate_resource.
+	handle("POST /ports", actionOperate, func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
 		ports, err := listPorts()
 		if err != nil {
 			return DeviceFailed.New("cannot list serial ports").With(fault.StringParam("reason", err.Error()))
@@ -392,16 +537,17 @@ func (s *server) routes() http.Handler {
 		return nil
 	})
 
-	handle("GET /ble/devices", func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+	handle("POST /ble/devices", actionOperate, func(w http.ResponseWriter, r *http.Request) *fault.Fault {
 		devices, err := scanBLE(r.Context(), 5*time.Second)
 		if err != nil {
 			return DeviceFailed.New("Bluetooth scan failed").With(fault.StringParam("reason", err.Error()))
 		}
+		s.rememberFlippers(devices)
 		answer(w, http.StatusOK, map[string]any{"devices": devices})
 		return nil
 	})
 
-	handle("POST /connect", func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+	handle("POST /connect", actionOperate, func(w http.ResponseWriter, r *http.Request) *fault.Fault {
 		f, bad := readBody(r)
 		if bad != nil {
 			return bad
@@ -416,6 +562,27 @@ func (s *server) routes() http.Handler {
 		if target == "" || strings.HasSuffix(target, ":") {
 			return BadRequest.New("choose a port or a Bluetooth device").With(fault.StringParam("reason", "type, port or address missing"))
 		}
+		// Only a port that reports itself as a Flipper right now is opened;
+		// OpenSerial checks again when the job runs.
+		if f.Type == "usb" {
+			port, err := flipper.FlipperPort(f.Port)
+			if err != nil {
+				return NotFlipper.New("open only a port the list marks as a Flipper").
+					With(fault.StringParam("reason", err.Error()))
+			}
+			target = "usb:" + port
+		}
+		// A Bluetooth device is opened only when the last search marked it as a
+		// Flipper or it is the Flipper connected before; OpenBLE checks the
+		// serial service again.
+		if f.Type == "ble" {
+			addr, ok := s.scannedFlipper(f.Address)
+			if !ok && !s.knownBLE(addr) {
+				return NotFlipper.New("connect only a Flipper the Bluetooth search found").
+					With(fault.StringParam("reason", "search for Bluetooth devices first and choose one marked as a Flipper"))
+			}
+			target = "ble:" + addr
+		}
 		if j := s.startJob("connect", func(context.Context) (string, error) {
 			if err := s.connect(target); err != nil {
 				return "", err
@@ -427,7 +594,7 @@ func (s *server) routes() http.Handler {
 		return state(w)
 	})
 
-	handle("POST /ble/pair", func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+	handle("POST /ble/pair", actionOperate, func(w http.ResponseWriter, r *http.Request) *fault.Fault {
 		f, bad := readBody(r)
 		if bad != nil {
 			return bad
@@ -438,7 +605,11 @@ func (s *server) routes() http.Handler {
 		if !flipper.CanPair {
 			return DeviceFailed.New("pairing is done by the operating system here").With(fault.StringParam("reason", "pair the Flipper in the system's Bluetooth settings"))
 		}
-		addr := f.Address
+		addr, ok := s.scannedFlipper(f.Address)
+		if !ok {
+			return NotFlipper.New("pair only a Flipper the Bluetooth search found").
+				With(fault.StringParam("reason", "search for Bluetooth devices first and choose one marked as a Flipper"))
+		}
 		if j := s.startJob("pair", func(ctx context.Context) (string, error) {
 			s.mu.Lock()
 			old := s.dev
@@ -467,7 +638,7 @@ func (s *server) routes() http.Handler {
 		return state(w)
 	})
 
-	handle("POST /ble/pin", func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+	handle("POST /ble/pin", actionOperate, func(w http.ResponseWriter, r *http.Request) *fault.Fault {
 		f, bad := readBody(r)
 		if bad != nil {
 			return bad
@@ -489,7 +660,7 @@ func (s *server) routes() http.Handler {
 		return state(w)
 	})
 
-	handle("POST /disconnect", func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
+	handle("POST /disconnect", actionOperate, func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
 		s.mu.Lock()
 		dev := s.dev
 		s.dev = nil
@@ -505,7 +676,7 @@ func (s *server) routes() http.Handler {
 		return state(w)
 	})
 
-	handle("POST /read", func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
+	handle("POST /read", actionOperate, func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
 		dev, f := s.needDevice()
 		if f != nil {
 			return f
@@ -530,7 +701,7 @@ func (s *server) routes() http.Handler {
 		return state(w)
 	})
 
-	handle("POST /write", func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+	handle("POST /write", actionOperate, func(w http.ResponseWriter, r *http.Request) *fault.Fault {
 		dev, f := s.needDevice()
 		if f != nil {
 			return f
@@ -539,17 +710,13 @@ func (s *server) routes() http.Handler {
 		if bad != nil {
 			return bad
 		}
-		s.mu.Lock()
-		img, enc := s.encodeLocked(body)
+		cur := s.currentTag()
+		img, enc := encodeTag(cur, body)
 		var uid []byte
-		if body.SameTagOnly && s.tag != nil && s.tag.Source == "tag" {
-			uid = s.tag.UID
+		if body.SameTagOnly && cur != nil && cur.Source == "tag" {
+			uid = cur.UID
 		}
-		bc, bs := 80, 4
-		if s.tag != nil && s.tag.BlockCount > 0 {
-			bc, bs = s.tag.BlockCount, s.tag.BlockSize
-		}
-		s.mu.Unlock()
+		bc, bs := geometry(cur)
 		if enc != nil {
 			return enc
 		}
@@ -576,7 +743,7 @@ func (s *server) routes() http.Handler {
 		return state(w)
 	})
 
-	handle("POST /cancel", func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
+	handle("POST /cancel", actionOperate, func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
 		s.mu.Lock()
 		stop := s.jobStop
 		dev := s.dev
@@ -590,17 +757,21 @@ func (s *server) routes() http.Handler {
 		return state(w)
 	})
 
-	handle("POST /new", func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
+	handle("POST /new", actionOperate, func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
 		s.mu.Lock()
 		s.tag = &tagState{Source: "new", BlockCount: 80, BlockSize: 4}
 		s.mu.Unlock()
 		return state(w)
 	})
 
-	handle("POST /import", func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+	handle("POST /import", actionOperate, func(w http.ResponseWriter, r *http.Request) *fault.Fault {
 		body, bad := readBody(r)
 		if bad != nil {
 			return bad
+		}
+		if len(body.Data) > maxImportData {
+			return BadRequest.New("the file is too large for a tag").
+				With(fault.StringParam("reason", fmt.Sprintf("files up to %d KiB are read", maxImportData*3/4>>10)))
 		}
 		raw, err := base64.StdEncoding.DecodeString(body.Data)
 		if err != nil {
@@ -616,20 +787,21 @@ func (s *server) routes() http.Handler {
 		} else {
 			t.Image, t.BlockCount, t.BlockSize = raw, max(1, len(raw)/4), 4
 		}
+		if f := checkImport(t); f != nil {
+			return f
+		}
 		s.mu.Lock()
 		s.tag = t
 		s.mu.Unlock()
 		return state(w)
 	})
 
-	handle("POST /encode", func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+	handle("POST /encode", actionView, func(w http.ResponseWriter, r *http.Request) *fault.Fault {
 		body, bad := readBody(r)
 		if bad != nil {
 			return bad
 		}
-		s.mu.Lock()
-		img, enc := s.encodeLocked(body)
-		s.mu.Unlock()
+		img, enc := encodeTag(s.currentTag(), body)
 		if enc != nil {
 			return enc
 		}
@@ -641,7 +813,7 @@ func (s *server) routes() http.Handler {
 		return nil
 	})
 
-	handle("POST /uuids", func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+	handle("POST /uuids", actionView, func(w http.ResponseWriter, r *http.Request) *fault.Fault {
 		body, bad := readBody(r)
 		if bad != nil {
 			return bad
@@ -656,14 +828,14 @@ func (s *server) routes() http.Handler {
 		return nil
 	})
 
-	handle("GET /links", func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
+	handle("GET /links", actionView, func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		answer(w, http.StatusOK, map[string]any{"links": s.links.Links})
 		return nil
 	})
 
-	handle("PUT /links/{key}", func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+	handle("PUT /links/{key}", actionOperate, func(w http.ResponseWriter, r *http.Request) *fault.Fault {
 		body, bad := readBody(r)
 		if bad != nil {
 			return bad
@@ -672,8 +844,16 @@ func (s *server) routes() http.Handler {
 		if key == "" || body.SpoolID <= 0 {
 			return BadRequest.New("key and spool_id are needed").With(fault.StringParam("reason", "missing key or spool_id"))
 		}
+		if !validLinkKey(key) {
+			return BadRequest.New("the key is not a tag's instance UUID or UID").
+				With(fault.StringParam("reason", "key is neither a UUID nor uid-<hex>"))
+		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		if _, ok := s.links.Links[key]; !ok && len(s.links.Links) >= maxLinks {
+			return BadRequest.New("too many tags are linked").
+				With(fault.StringParam("reason", fmt.Sprintf("at most %d links; remove some first", maxLinks)))
+		}
 		l := link{SpoolID: body.SpoolID, Updated: time.Now().UTC()}
 		s.links.Links[key] = l
 		if err := s.saveLinksLocked(); err != nil {
@@ -683,7 +863,7 @@ func (s *server) routes() http.Handler {
 		return nil
 	})
 
-	handle("DELETE /links/{key}", func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+	handle("DELETE /links/{key}", actionOperate, func(w http.ResponseWriter, r *http.Request) *fault.Fault {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		delete(s.links.Links, strings.ToLower(r.PathValue("key")))

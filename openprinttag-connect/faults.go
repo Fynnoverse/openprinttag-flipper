@@ -35,6 +35,18 @@ var (
 		"The Flipper Zero refused or did not answer",
 		"Read the detail. Check that the Flipper is unlocked, on its main screen, and that the OpenPrintTag app is installed.",
 		fault.RetryAllowed, fault.ShowDetail, "reason"))
+	Forbidden = fault.Register(faultDomain, "FORBIDDEN", http.StatusForbidden, fault.Document(
+		"You may not do this",
+		"Ask an administrator for the operator role on modules, or use an account that has it.",
+		fault.RetryNever, fault.ShowDetail, "reason"))
+	NotAsked = fault.Register(faultDomain, "NOT_ASKED", http.StatusServiceUnavailable, fault.Document(
+		"The server could not say who may use the Flipper",
+		"Try again. If it stays, check that the module was installed with the checks it asks for.",
+		fault.RetryAllowed, fault.ShowDetail, "reason"))
+	NotFlipper = fault.Register(faultDomain, "NOT_FLIPPER", http.StatusBadRequest, fault.Document(
+		"That is not a Flipper Zero",
+		"Choose a port or a Bluetooth device the list marks as a Flipper. Search again if it is missing.",
+		fault.RetryNever, fault.ShowDetail, "reason"))
 	EncodeFailed = fault.Register(faultDomain, "ENCODE_FAILED", http.StatusUnprocessableEntity, fault.Document(
 		"The data does not fit the tag or is not valid",
 		"Remove optional fields or shorten texts, then try again.",

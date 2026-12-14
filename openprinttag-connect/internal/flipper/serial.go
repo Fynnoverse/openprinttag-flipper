@@ -28,9 +28,24 @@ type PortInfo struct {
 	Flipper     bool   `json:"flipper"`
 }
 
-// ListSerialPorts lists serial ports, Flippers first.
+// ErrNotFlipperPort reports a serial port that is not a Flipper Zero at the
+// moment it is to be opened.
+var ErrNotFlipperPort = errors.New("Only a serial port that reports itself as a Flipper Zero (USB 0483:5740) is opened.")
+
+// detailedPorts lists the serial ports with their USB ids; tests replace it.
+//
+//nolint:gochecknoglobals // replaced only by tests.
+var detailedPorts = func() ([]*enumerator.PortDetails, error) { return enumerator.GetDetailedPortsList() }
+
+// isFlipperUSB reports whether a port carries the Flipper Zero's USB ids.
+func isFlipperUSB(p *enumerator.PortDetails) bool {
+	return p.IsUSB && strings.EqualFold(p.VID, flipperVID) && strings.EqualFold(p.PID, flipperPID)
+}
+
+// ListSerialPorts lists serial ports, Flippers first. A port counts as a
+// Flipper only by its USB ids (VID 0483, PID 5740).
 func ListSerialPorts() ([]PortInfo, error) {
-	ports, err := enumerator.GetDetailedPortsList()
+	ports, err := detailedPorts()
 	if err != nil {
 		return nil, fmt.Errorf("Could not list serial ports: %w", err)
 	}
@@ -40,8 +55,7 @@ func ListSerialPorts() ([]PortInfo, error) {
 		if desc == "" && p.IsUSB {
 			desc = fmt.Sprintf("USB device %s:%s", strings.ToUpper(p.VID), strings.ToUpper(p.PID))
 		}
-		isFlipper := (strings.EqualFold(p.VID, flipperVID) && strings.EqualFold(p.PID, flipperPID)) ||
-			strings.Contains(strings.ToLower(desc), "flipper")
+		isFlipper := isFlipperUSB(p)
 		if isFlipper && !strings.Contains(strings.ToLower(desc), "flipper") {
 			desc = strings.TrimSpace("Flipper Zero " + desc)
 		}
@@ -66,9 +80,41 @@ type serialTransport struct {
 	readerW sync.WaitGroup
 }
 
+// FlipperPort answers the name of the serial port called name when it reports
+// itself as a Flipper Zero right now, and ErrNotFlipperPort otherwise. The
+// name is the one the system lists, never the one the caller sent.
+func FlipperPort(name string) (string, error) {
+	ports, err := detailedPorts()
+	if err != nil {
+		return "", fmt.Errorf("Could not list serial ports: %w", err)
+	}
+	for _, p := range ports {
+		if portNameMatches(p.Name, name) {
+			if isFlipperUSB(p) {
+				return p.Name, nil
+			}
+			return "", fmt.Errorf("%w (%s)", ErrNotFlipperPort, p.Name)
+		}
+	}
+	return "", fmt.Errorf("%w (%s is not listed)", ErrNotFlipperPort, name)
+}
+
+// portNameMatches compares port names the way the system does: Windows COM
+// names ignore case, every other name is compared exactly.
+func portNameMatches(listed, asked string) bool {
+	if strings.HasPrefix(strings.ToUpper(listed), "COM") {
+		return strings.EqualFold(listed, asked)
+	}
+	return listed == asked
+}
+
 // OpenSerial opens a Flipper on a USB serial port and switches its CLI into
-// RPC mode.
+// RPC mode. It opens only a port that reports itself as a Flipper Zero.
 func OpenSerial(ctx context.Context, portName string) (Transport, error) {
+	portName, err := FlipperPort(portName)
+	if err != nil {
+		return nil, err
+	}
 	port, err := serial.Open(portName, &serial.Mode{BaudRate: serialBaud})
 	if err != nil {
 		var pe *serial.PortError
