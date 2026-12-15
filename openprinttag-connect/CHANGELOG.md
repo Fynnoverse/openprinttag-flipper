@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.4
+
+Changes from Prusa's review of 0.1.3.
+
+- `POST /ble/pair` now requires that the pairing agent was asked for the PIN (`RequestPasskey`/`RequestPinCode`) for that device. When `Pair` succeeds without it (the other device asked for no passkey, so BlueZ completed the pairing itself), the new bond is removed again, `Trusted` is not set and an error is returned.
+- The Bluetooth address is shown next to the name in the device picker.
+- A tag read from the Flipper is capped like an import (`checkImport`): image size, block layout and UID length.
+
 ## 0.1.3
 
 Changes from Prusa's review of 0.1.2.

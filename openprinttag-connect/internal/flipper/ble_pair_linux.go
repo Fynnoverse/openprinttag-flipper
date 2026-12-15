@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/godbus/dbus/v5"
@@ -32,6 +33,24 @@ type pairAgent struct {
 	ctx context.Context
 	dev dbus.ObjectPath
 	ask func(ctx context.Context) (uint32, error)
+
+	mu    sync.Mutex
+	asked bool // RequestPasskey or RequestPinCode was answered for dev
+}
+
+func (a *pairAgent) markAsked() {
+	a.mu.Lock()
+	a.asked = true
+	a.mu.Unlock()
+}
+
+// wasAsked reports whether the person was asked for, and typed, a PIN for the
+// device. A pairing that completes without it never proved that the person
+// saw the code on the Flipper.
+func (a *pairAgent) wasAsked() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.asked
 }
 
 var errCanceled = dbus.NewError("org.bluez.Error.Canceled", []any{"cancelled"})
@@ -65,6 +84,7 @@ func (a *pairAgent) RequestPasskey(dev dbus.ObjectPath) (uint32, *dbus.Error) {
 	if err != nil {
 		return 0, errCanceled
 	}
+	a.markAsked()
 	return pin, nil
 }
 func (a *pairAgent) RequestPinCode(dev dbus.ObjectPath) (string, *dbus.Error) {
@@ -76,6 +96,7 @@ func (a *pairAgent) RequestPinCode(dev dbus.ObjectPath) (string, *dbus.Error) {
 	if err != nil {
 		return "", errCanceled
 	}
+	a.markAsked()
 	return fmt.Sprintf("%06d", pin), nil
 }
 func (a *pairAgent) DisplayPasskey(dev dbus.ObjectPath, _ uint32, n uint16) *dbus.Error {
@@ -199,6 +220,20 @@ func PairBLE(ctx context.Context, address string, ask func(ctx context.Context) 
 			}
 		} else {
 			created = true
+			// BlueZ completes a pairing it started itself without calling the
+			// agent when the other device asks for no passkey (Just Works).
+			// Such a device never showed a PIN to the person, so anything
+			// nearby that names itself "Flipper" would get a bond. Remove the
+			// bond made just now; never trust it.
+			if !agent.wasAsked() {
+				_ = dev.Call("org.bluez.Device1.Disconnect", 0).Err
+				if rerr := adapterObj.Call("org.bluez.Adapter1.RemoveDevice", 0, path).Err; rerr != nil {
+					trace("could not remove the bond with %s: %v", mac.String(), rerr)
+				} else {
+					trace("%s paired without asking for a PIN; bond removed", mac.String())
+				}
+				return errors.New("Pairing refused: the device paired without asking for the PIN shown on the Flipper. The pairing made just now was removed and the device was not trusted.")
+			}
 		}
 		trace("paired %s", mac.String())
 	}

@@ -60,7 +60,7 @@ missing and the page says the Materials module is not available. Install it from
 Copy the release folder (`release/`, made by `./build.sh` or `make release`) to the Pi, then run there:
 
 ```sh
-prusa-connect module add github.com/fynnoverse/openprinttag-connect@0.1.3 -from ./release -approve
+prusa-connect module add github.com/fynnoverse/openprinttag-connect@0.1.4 -from ./release -approve
 ```
 
 `-approve` enables the module and grants its data directory (it holds `links.json` with the tag↔spool
@@ -92,7 +92,7 @@ Then install as the service user, from the service's working directory (`/var/li
 sudo cp -r release /tmp/openprinttag-release
 sudo chown -R prusa-connect: /tmp/openprinttag-release
 cd /var/lib/prusa-connect
-sudo -u prusa-connect ./bin/prusa-connect module add github.com/fynnoverse/openprinttag-connect@0.1.3 -from /tmp/openprinttag-release -approve
+sudo -u prusa-connect ./bin/prusa-connect module add github.com/fynnoverse/openprinttag-connect@0.1.4 -from /tmp/openprinttag-release -approve
 sudo systemctl restart prusa-connect
 ```
 
@@ -270,7 +270,7 @@ Spulen-Funktionen fehlen, und die Seite meldet, dass das Materials-Modul nicht v
 Release-Ordner (`release/`, entsteht mit `./build.sh` oder `make release`) auf den Pi kopieren, dann dort:
 
 ```sh
-prusa-connect module add github.com/fynnoverse/openprinttag-connect@0.1.3 -from ./release -approve
+prusa-connect module add github.com/fynnoverse/openprinttag-connect@0.1.4 -from ./release -approve
 ```
 
 `-approve` schaltet das Modul ein und gibt ihm sein Datenverzeichnis (dort liegt `links.json`
@@ -303,7 +303,7 @@ startet der Dienst mit `-config <Datei>`, diese Option ergänzen:
 sudo cp -r release /tmp/openprinttag-release
 sudo chown -R prusa-connect: /tmp/openprinttag-release
 cd /var/lib/prusa-connect
-sudo -u prusa-connect ./bin/prusa-connect module add github.com/fynnoverse/openprinttag-connect@0.1.3 -from /tmp/openprinttag-release -approve
+sudo -u prusa-connect ./bin/prusa-connect module add github.com/fynnoverse/openprinttag-connect@0.1.4 -from /tmp/openprinttag-release -approve
 sudo systemctl restart prusa-connect
 ```
 

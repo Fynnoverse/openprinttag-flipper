@@ -484,7 +484,7 @@
             <div class="flex gap-2">
               <select id="opt-ble" class="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm" bind:value={bleAddr}>
                 {#each bles as d (d.address)}
-                  <option value={d.address}>{d.name}{d.flipper ? ' ★' : ''} ({d.rssi ?? '?'} dBm)</option>
+                  <option value={d.address}>{d.name}{d.flipper ? ' ★' : ''} [{d.address}] ({d.rssi ?? '?'} dBm)</option>
                 {:else}
                   <option value="">{t('openprinttag.conn.none')}</option>
                 {/each}

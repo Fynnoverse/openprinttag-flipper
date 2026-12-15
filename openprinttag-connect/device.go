@@ -119,7 +119,12 @@ func (f *flipperDevice) ReadTag(ctx context.Context) (*tagState, error) {
 	if bc == 0 {
 		bc, bs = 80, 4
 	}
-	return &tagState{Source: "tag", Image: t.Memory, UID: t.UID, BlockCount: bc, BlockSize: bs}, nil
+	st := &tagState{Source: "tag", Image: t.Memory, UID: t.UID, BlockCount: bc, BlockSize: bs}
+	// The Flipper is not trusted to send more than a tag can hold.
+	if f := checkImport(st); f != nil {
+		return nil, errors.New("The Flipper sent a tag that is larger than a tag can be, or with a layout that does not fit its size.")
+	}
+	return st, nil
 }
 
 func (f *flipperDevice) WriteTag(ctx context.Context, image, uid []byte) ([]byte, int, string, error) {

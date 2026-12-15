@@ -10,7 +10,7 @@ const op = (id, summary, answer, body) => {
 const keyParam = [{ name: "key", in: "path", required: true, description: "The tag's instance UUID in lowercase (8-4-4-4-12 hex digits), or uid- and its UID in lowercase hex (2 to 32 digits) when it has none. At most 5000 tags are linked.", schema: { type: "string" } }];
 const doc = {
   openapi: "3.1.0",
-  info: { title: "openprinttag", version: "0.1.3", description: "Routes of the OpenPrintTag module. Paths are relative to the module's mount." },
+  info: { title: "openprinttag", version: "0.1.4", description: "Routes of the OpenPrintTag module. Paths are relative to the module's mount." },
   paths: {
     "/status": { get: op("read-status", "Connection, running job and the tag in the editor", "The module's state.") },
     "/schema": { get: op("read-schema", "The OpenPrintTag fields", "Every field of the main and aux regions, with types, units and enum items.") },
