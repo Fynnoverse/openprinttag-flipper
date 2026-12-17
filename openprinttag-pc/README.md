@@ -25,6 +25,27 @@ attached to – plugged in by USB or within Bluetooth range – and serves its p
 (http://127.0.0.1:8765). To use the Flipper at a Prusa Connect server instead, use the
 [Connect extension](../openprinttag-connect/README.md).
 
+### Why a Python start script and a local web page, not an .exe?
+
+There is deliberately no ready-made `.exe` and no build step for one:
+
+- **One code base for Windows and Linux.** `start.bat` (plus a Python environment) works on both; an `.exe` would
+  only cover Windows and Linux would need its own binary.
+- **Nothing to trust blindly.** The app talks to the Flipper over USB/Bluetooth and holds the Connect token and
+  bridge key in memory. Started from source, you can see exactly what runs; a prebuilt binary has to be taken on faith.
+- **No Windows warnings.** Unsigned PyInstaller `.exe` files often trigger SmartScreen warnings and antivirus false
+  positives; code signing costs money and is hard to justify for an open-source project.
+- **Little maintenance.** A build needs CI, releases, signing and tests on every target, plus native pieces
+  (serial port, Bluetooth) that PyInstaller handles badly. A script only needs `git pull`.
+- **A self-built `.exe` would not help.** Building it yourself still requires Python 3.10+, the environment and
+  PyInstaller, which is the same hurdle as `start.bat`, plus one more step. `start.bat` is already a double-click.
+- **A local web page instead of a desktop window.** The interface is served only on this computer
+  (http://127.0.0.1:8765) and opened in your browser. That needs no GUI toolkit, looks the same everywhere and is
+  reachable from nothing else on the network.
+
+A prebuilt `.exe` would only make sense as a ready-made download for people without Python, and then together with
+a proper release process (e.g. GitHub Actions) and possibly code signing.
+
 ### Getting started
 
 1. Put the app on the Flipper (in the `openprinttag` folder: `ufbt launch`); it is then located at
@@ -34,6 +55,11 @@ attached to – plugged in by USB or within Bluetooth range – and serves its p
 3. On the left choose the USB port or Bluetooth device, then **Connect**. The app starts on the Flipper
    by itself ("OpenPrintTag PC mode"). Close qFlipper/lab.flipper.net first and keep the Flipper unlocked.
 4. **Read tag**, hold the tag to the back of the Flipper, edit the fields, **Write to tag**.
+
+**Desktop shortcut:** run `create-shortcut.bat` once. The shortcut "OpenPrintTag PC" starts the app without a
+console window and opens it as its own window (Edge/Chrome app mode: no tabs, no address bar). The first
+start (environment setup) is shown in a console. Clicking it again while the app runs just brings up the window
+again. To stop the app, end `pythonw.exe` in the Task Manager (or run `start.bat --console` and close its console).
 
 ### Bluetooth
 
@@ -102,6 +128,28 @@ der Flipper hängt – per USB eingesteckt oder in Bluetooth-Reichweite – und 
 Rechner (http://127.0.0.1:8765). Soll der Flipper an einem Prusa-Connect-Server hängen, ist die
 [Connect-Erweiterung](../openprinttag-connect/README.md) das Richtige.
 
+### Warum ein Python-Startskript und eine lokale Webseite statt einer .exe?
+
+Es gibt bewusst keine fertige `.exe` und keinen Build-Vorgang dafür:
+
+- **Ein Code-Stand für Windows und Linux.** `start.bat` (plus Python-Umgebung) läuft auf beiden; eine `.exe`
+  gäbe es nur für Windows, für Linux bräuchte es ein eigenes Binary.
+- **Nichts, was man blind glauben muss.** Die App spricht per USB/Bluetooth mit dem Flipper und hält Connect-Token
+  und Bridge-Schlüssel im Arbeitsspeicher. Aus dem Quellcode gestartet sieht man genau, was läuft; ein fertiges
+  Binary muss man einfach glauben.
+- **Keine Windows-Warnungen.** Ungesignierte PyInstaller-`.exe` lösen oft SmartScreen-Warnungen und
+  Virenscanner-Fehlalarme aus; eine Code-Signatur kostet Geld und ist für ein Open-Source-Projekt schwer zu rechtfertigen.
+- **Wenig Wartung.** Ein Build braucht CI, Releases, Signatur und Tests auf jedem Zielsystem, dazu native Teile
+  (serielle Schnittstelle, Bluetooth), mit denen PyInstaller schlecht zurechtkommt. Ein Skript braucht nur `git pull`.
+- **Ein selbst gebautes `.exe` brächte nichts.** Wer selbst baut, braucht trotzdem Python 3.10+, die Umgebung und
+  PyInstaller, also dieselbe Hürde wie bei `start.bat`, plus einen Schritt mehr. `start.bat` ist schon ein Doppelklick.
+- **Lokale Webseite statt Desktop-Fenster.** Die Oberfläche wird nur auf diesem Rechner ausgeliefert
+  (http://127.0.0.1:8765) und im Browser geöffnet. Dafür braucht es kein GUI-Toolkit, sie sieht überall gleich aus
+  und ist aus dem Netzwerk nicht erreichbar.
+
+Eine fertige `.exe` wäre nur als Download für Leute ohne Python sinnvoll, dann zusammen mit einem richtigen
+Release-Prozess (z. B. GitHub Actions) und möglichst Code-Signatur.
+
 ### Start
 
 1. Die App auf den Flipper bringen (im Ordner `openprinttag`: `ufbt launch`), sie liegt dann unter
@@ -111,6 +159,12 @@ Rechner (http://127.0.0.1:8765). Soll der Flipper an einem Prusa-Connect-Server 
 3. Links USB-Port oder Bluetooth-Gerät wählen, **Verbinden**. Die App startet auf dem Flipper
    von selbst („OpenPrintTag PC mode“). qFlipper/lab.flipper.net vorher schließen, Flipper entsperrt lassen.
 4. **Tag lesen**, Tag an die Rückseite des Flippers halten, Felder bearbeiten, **Auf Tag schreiben**.
+
+**Desktop-Verknüpfung:** einmal `create-shortcut.bat` ausführen. Die Verknüpfung „OpenPrintTag PC“ startet die App
+ohne Konsolenfenster und öffnet sie als eigenes Fenster (Edge/Chrome-App-Modus: ohne Tabs und Adressleiste). Der
+erste Start (Einrichtung der Umgebung) wird in einer Konsole angezeigt. Erneutes Anklicken, während die App läuft,
+zeigt nur das Fenster wieder an. Zum Beenden `pythonw.exe` im Task-Manager beenden (oder `start.bat --console` nutzen und
+dessen Konsole schließen).
 
 ### Bluetooth
 

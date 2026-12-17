@@ -11,6 +11,7 @@ import asyncio
 import json
 import logging
 import os
+import sys
 import time
 import webbrowser
 from pathlib import Path
@@ -448,13 +449,44 @@ def make_app() -> web.Application:
     return app
 
 
+def _app_window(url: str) -> bool:
+    """Open url as a standalone app window (Edge/Chrome/Chromium --app mode: no tabs, no address bar)."""
+    import shutil
+    import subprocess
+    cands = []
+    for env in ("PROGRAMFILES(X86)", "PROGRAMFILES", "LOCALAPPDATA"):
+        base = os.environ.get(env)
+        if base:
+            cands += [os.path.join(base, "Microsoft", "Edge", "Application", "msedge.exe"),
+                      os.path.join(base, "Google", "Chrome", "Application", "chrome.exe")]
+    cands += [shutil.which(n) or "" for n in ("msedge", "google-chrome", "chromium", "chromium-browser", "chrome")]
+    for exe in cands:
+        if exe and os.path.isfile(exe):
+            try:
+                subprocess.Popen([exe, f"--app={url}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return True
+            except OSError:
+                continue
+    return False
+
+
+def _already_running(port: int) -> bool:
+    import socket
+    with socket.socket() as s:
+        s.settimeout(0.5)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
 def main():
     ap = argparse.ArgumentParser(description="OpenPrintTag PC – Flipper Zero als NFC-Leser/-Schreiber")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--bridge-url", help="module address on the Connect server (token and bridge key come from OPT_BRIDGE_TOKEN and OPT_BRIDGE_KEY)")
     ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--window", action="store_true", help="open the page as a standalone app window (Edge/Chrome app mode) instead of a browser tab")
     ap.add_argument("-v", "--verbose", action="store_true")
     a = ap.parse_args()
+    if sys.stdout is None or sys.stderr is None:  # started with pythonw (no console)
+        sys.stdout = sys.stderr = open(os.devnull, "w")
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     if a.bridge_url:
         try:
@@ -462,9 +494,14 @@ def main():
         except BridgeError as e:
             ap.error(str(e))
     url = f"http://127.0.0.1:{a.port}/"
+    if _already_running(a.port):  # second launch: just show the running app again
+        if not a.no_browser and not (a.window and _app_window(url)):
+            webbrowser.open(url)
+        return
     if not a.no_browser:
         asyncio.get_event_loop_policy()
-        webbrowser.open(url)
+        if not (a.window and _app_window(url)):
+            webbrowser.open(url)
     print(f"OpenPrintTag PC läuft auf {url}  (Strg+C beendet)")
     web.run_app(make_app(), host="127.0.0.1", port=a.port, print=None)
 
