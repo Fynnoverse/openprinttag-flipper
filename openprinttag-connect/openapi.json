@@ -52,15 +52,15 @@
       "post": {
         "operationId": "list-ports",
         "summary": "Serial ports of the server",
-        "description": "Serial ports of the server. The serial ports, the Flipper ones (USB 0483:5740) marked.",
+        "description": "Serial ports of the server. The serial ports, the Flipper ones (USB 0483:5740) marked; readers lists the allowed ports of other readers that are present (only when reader_ports is set).",
         "responses": {
           "200": {
-            "description": "The serial ports, the Flipper ones (USB 0483:5740) marked.",
+            "description": "The serial ports, the Flipper ones (USB 0483:5740) marked; readers lists the allowed ports of other readers that are present (only when reader_ports is set).",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "description": "The serial ports, the Flipper ones (USB 0483:5740) marked.",
+                  "description": "The serial ports, the Flipper ones (USB 0483:5740) marked; readers lists the allowed ports of other readers that are present (only when reader_ports is set).",
                   "additionalProperties": true
                 }
               }
@@ -115,7 +115,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "description": "type usb or ble, and port or address. A Bluetooth address must be one the last search marked as a Flipper, or the Flipper connected before.",
+                "description": "type usb, ble or reader, and port or address. A Bluetooth address must be one the last search marked as a Flipper, or the Flipper connected before; a reader port must be one of the module's reader_ports and is not a Flipper.",
                 "additionalProperties": true
               }
             }

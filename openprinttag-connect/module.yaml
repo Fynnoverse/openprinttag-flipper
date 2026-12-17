@@ -33,6 +33,10 @@ options:
   - key: bridge_key
     type: secret
     summary: Key of at least 16 characters that OpenPrintTag PC must send besides its API token to use the bridge (a Flipper on another computer). Empty switches the bridge off.
+  - key: reader_ports
+    type: string
+    default: ""
+    summary: Serial ports that may be opened as a home-built NFC-V reader instead of a Flipper (docs/multi-reader/READER-PROTOCOL.md), such as COM7 or /dev/ttyUSB0, separated by commas. Only a listed port that the system lists and that is not a Flipper is opened. Empty (the default) switches other readers off.
 
 # Every route asks whether the person calling may take its action on this
 # module's kind: view_resource to read, operate_resource to use the Flipper or

@@ -52,6 +52,36 @@ MESSAGES: dict[str, dict[str, str]] = {
     "st_read": {"en": "Tag read", "de": "Tag gelesen"},
     "st_written": {"en": "Written", "de": "Geschrieben"},
     "st_cancelled": {"en": "cancelled", "de": "abgebrochen"},
+    # --- other readers (docs/multi-reader/)
+    "reader_off": {
+        "en": "Other readers are off. Allow a serial port with --reader-port or OPENPRINTTAG_READER_PORTS.",
+        "de": "Andere Leser sind aus. Einen seriellen Port mit --reader-port oder OPENPRINTTAG_READER_PORTS freigeben.",
+    },
+    "reader_not_allowed": {
+        "en": "This port is not on the list of allowed reader ports.",
+        "de": "Dieser Port steht nicht auf der Liste der freigegebenen Leser-Ports.",
+    },
+    "reader_not_listed": {
+        "en": "The port {port} is not present. Is the reader plugged in?",
+        "de": "Der Port {port} ist nicht vorhanden. Ist der Leser angeschlossen?",
+    },
+    "reader_is_flipper": {
+        "en": "{port} is a Flipper. Connect it as USB, not as another reader.",
+        "de": "{port} ist ein Flipper. Ihn als USB verbinden, nicht als anderen Leser.",
+    },
+    "reader_open_failed": {
+        "en": "Could not open the port {port}: {details}",
+        "de": "Der Port {port} ließ sich nicht öffnen: {details}",
+    },
+    "reader_handshake": {
+        "en": "The device on {port} did not answer like a reader (INFO): {details}",
+        "de": "Das Gerät an {port} antwortete nicht wie ein Leser (INFO): {details}",
+    },
+    "reader_bad_tag": {
+        "en": "The reader sent a tag that is larger than a tag can be, or with a layout that does not fit its size.",
+        "de": "Der Leser sandte einen Tag, der größer ist als ein Tag sein kann, oder dessen Layout nicht zur Größe passt.",
+    },
+    "reader_cancelled": {"en": "cancelled", "de": "abgebrochen"},
     # --- codec
     "invalid_or_too_big": {
         "en": "Invalid value or data too large for the region",

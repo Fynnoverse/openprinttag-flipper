@@ -47,6 +47,10 @@ var (
 		"That is not a Flipper Zero",
 		"Choose a port or a Bluetooth device the list marks as a Flipper. Search again if it is missing.",
 		fault.RetryNever, fault.ShowDetail, "reason"))
+	ReaderNotAllowed = fault.Register(faultDomain, "READER_NOT_ALLOWED", http.StatusBadRequest, fault.Document(
+		"That serial port may not be used as a reader",
+		"The operator lists the ports of other NFC readers in this module's option reader_ports; leave it empty to use only a Flipper Zero.",
+		fault.RetryNever, fault.ShowDetail, "reason"))
 	EncodeFailed = fault.Register(faultDomain, "ENCODE_FAILED", http.StatusUnprocessableEntity, fault.Document(
 		"The data does not fit the tag or is not valid",
 		"Remove optional fields or shorten texts, then try again.",

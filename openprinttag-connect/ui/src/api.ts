@@ -72,6 +72,7 @@ export interface State {
   tag: TagView | null;
   persistent: boolean;
   can_pair?: boolean;
+  readers?: boolean;
   pin_wanted?: boolean;
   /** Read or write picked on the Flipper itself; a write was confirmed there. */
   flipper_request?: { id: number; kind: 'read' | 'write' };
@@ -80,6 +81,10 @@ export interface Port {
   port: string;
   description: string;
   flipper: boolean;
+}
+export interface ReaderPort {
+  port: string;
+  description: string;
 }
 export interface BleDevice {
   address: string;
@@ -130,7 +135,7 @@ export const apiOn = (host: ModuleHost) => {
   return {
     state: (signal?: AbortSignal) => own('GET', '/status', {}, signal) as Promise<State>,
     schema: () => own('GET', '/schema') as Promise<Schema>,
-    ports: () => own('POST', '/ports', { body: {} }) as Promise<{ ports: Port[] }>,
+    ports: () => own('POST', '/ports', { body: {} }) as Promise<{ ports: Port[]; readers?: ReaderPort[] }>,
     scan: () => own('POST', '/ble/devices', { body: {} }) as Promise<{ devices: BleDevice[] }>,
     connect: (body: { type: string; port?: string; address?: string }) =>
       own('POST', '/connect', { body }) as Promise<State>,

@@ -148,6 +148,16 @@ resources:
         autoconnect: usb:/dev/ttyACM0      # or ble:80:E1:26:xx:xx:xx
 ```
 
+### Other NFC readers (experimental, off by default)
+
+Besides a Flipper, the module can use a **home-built NFC-V reader** that speaks the serial reader protocol of
+[docs/multi-reader](../docs/multi-reader/CONCEPT.md). It is off until the operator lists the serial port in the
+option `reader_ports` (for example `COM7` or `/dev/ttyUSB0`, comma separated). Then `POST /connect` takes
+`type: reader` (and `autoconnect` accepts `reader:<port>`). A port opens only when it is on the list, the system lists
+it right now and it is not a Flipper, and the device must answer the protocol's INFO request. The module then does
+what the Flipper app does itself: write only changed blocks, check locks, never touch the SLIX2 counter block, read
+every block back. This is groundwork, **not yet tested with real hardware**.
+
 ### Bridge: a Flipper on another computer
 
 The Flipper does not have to be attached to the Connect server. [OpenPrintTag PC](../openprinttag-pc/README.md)
@@ -372,6 +382,16 @@ resources:
       config:
         autoconnect: usb:/dev/ttyACM0      # oder ble:80:E1:26:xx:xx:xx
 ```
+
+### Andere NFC-Leser (experimentell, standardmäßig aus)
+
+Neben einem Flipper kann das Modul einen **selbstgebauten NFC-V-Leser** nutzen, der das serielle Leser-Protokoll aus
+[docs/multi-reader](../docs/multi-reader/CONCEPT.md) spricht. Es ist aus, bis der Betreiber den seriellen Port in der
+Option `reader_ports` einträgt (z. B. `COM7` oder `/dev/ttyUSB0`, mit Komma getrennt). Dann nimmt `POST /connect`
+`type: reader` (und `autoconnect` `reader:<port>`). Ein Port wird nur geöffnet, wenn er in der Liste steht, das System
+ihn gerade auflistet und er kein Flipper ist, und das Gerät muss die INFO-Anfrage des Protokolls beantworten. Das Modul
+macht dann, was die Flipper-App selbst tut: nur geänderte Blöcke schreiben, Sperren prüfen, den SLIX2-Zählerblock nie
+anfassen, jeden Block zurücklesen. Das ist Grundlage, **noch nicht mit echter Hardware getestet**.
 
 ### Bridge: ein Flipper an einem anderen Rechner
 

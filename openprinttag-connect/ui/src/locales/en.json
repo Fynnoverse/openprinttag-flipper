@@ -5,6 +5,8 @@
   "openprinttag.conn.usb": "USB",
   "openprinttag.conn.ble": "Bluetooth",
   "openprinttag.conn.port": "Serial port",
+  "openprinttag.conn.reader": "Other reader",
+  "openprinttag.conn.readerHint": "A home-built NFC-V reader on a serial port the operator allowed (module option reader_ports). It reads and writes tags like the Flipper.",
   "openprinttag.conn.device": "Device",
   "openprinttag.conn.refresh": "Reload",
   "openprinttag.conn.scan": "Scan",

@@ -57,6 +57,9 @@ type Settings struct {
 	AppPath     string `json:"app_path"`
 	Autoconnect string `json:"autoconnect"`
 	BridgeKey   string `json:"bridge_key"`
+	// ReaderPorts lists the serial ports that may be opened as a home-built
+	// reader (docs/multi-reader). Empty (the default) switches that off.
+	ReaderPorts string `json:"reader_ports"`
 }
 
 const defaultAppPath = "/ext/apps/NFC/openprinttag.fap"

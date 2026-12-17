@@ -19,6 +19,7 @@
     type Decoded,
     type FieldDef,
     type Port,
+    type ReaderPort,
     type Schema,
     type Spool,
     type State,
@@ -53,7 +54,9 @@
   let fault = $state<FaultText | undefined>();
   let notice = $state<{ text: string; bad?: boolean } | undefined>();
 
-  let mode = $state<'usb' | 'ble'>('usb');
+  let mode = $state<'usb' | 'ble' | 'reader'>('usb');
+  let readerPorts = $state<ReaderPort[]>([]);
+  let readerPort = $state('');
   let ports = $state<Port[]>([]);
   let port = $state('');
   let bles = $state<BleDevice[]>([]);
@@ -146,6 +149,8 @@
     api.ports().then((r) => {
       ports = r.ports;
       port = r.ports.find((p) => p.flipper)?.port ?? r.ports[0]?.port ?? '';
+      readerPorts = r.readers ?? [];
+      readerPort = readerPorts[0]?.port ?? '';
     }, failed);
     loadMaterials();
     void refresh();
@@ -192,7 +197,15 @@
   };
   const sendPin = () => act(() => api.sendPin(pin));
   const connect = () =>
-    act(() => api.connect(mode === 'usb' ? { type: 'usb', port } : { type: 'ble', address: bleAddr }));
+    act(() =>
+      api.connect(
+        mode === 'usb'
+          ? { type: 'usb', port }
+          : mode === 'reader'
+            ? { type: 'reader', port: readerPort }
+            : { type: 'ble', address: bleAddr },
+      ),
+    );
 
   // --------------------------------------------------------------- editor --
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -478,9 +491,12 @@
           </CardTitle>
         </CardHeader>
         <CardContent class="flex flex-col gap-3">
-          <div class="grid grid-cols-2 gap-1 rounded-md border p-1">
+          <div class={`grid gap-1 rounded-md border p-1 ${st?.readers ? 'grid-cols-3' : 'grid-cols-2'}`}>
             <Button size="sm" variant={mode === 'usb' ? 'default' : 'ghost'} onclick={() => (mode = 'usb')}>{t('openprinttag.conn.usb')}</Button>
             <Button size="sm" variant={mode === 'ble' ? 'default' : 'ghost'} onclick={() => (mode = 'ble')}>{t('openprinttag.conn.ble')}</Button>
+            {#if st?.readers}
+              <Button size="sm" variant={mode === 'reader' ? 'default' : 'ghost'} onclick={() => (mode = 'reader')}>{t('openprinttag.conn.reader')}</Button>
+            {/if}
           </div>
           {#if mode === 'usb'}
             <label class="text-xs text-muted-foreground" for="opt-port">{t('openprinttag.conn.port')}</label>
@@ -494,6 +510,27 @@
               </select>
               <Button size="sm" variant="secondary" onclick={() => api.ports().then((r) => (ports = r.ports), failed)}>{t('openprinttag.conn.refresh')}</Button>
             </div>
+          {:else if mode === 'reader'}
+            <label class="text-xs text-muted-foreground" for="opt-reader">{t('openprinttag.conn.port')}</label>
+            <div class="flex gap-2">
+              <select id="opt-reader" class="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm" bind:value={readerPort}>
+                {#each readerPorts as p (p.port)}
+                  <option value={p.port}>{p.port} · {p.description}</option>
+                {:else}
+                  <option value="">{t('openprinttag.conn.none')}</option>
+                {/each}
+              </select>
+              <Button
+                size="sm"
+                variant="secondary"
+                onclick={() =>
+                  api.ports().then((r) => {
+                    readerPorts = r.readers ?? [];
+                    readerPort = readerPorts.find((p) => p.port === readerPort)?.port ?? readerPorts[0]?.port ?? '';
+                  }, failed)}>{t('openprinttag.conn.refresh')}</Button
+              >
+            </div>
+            <p class="text-xs text-muted-foreground">{t('openprinttag.conn.readerHint')}</p>
           {:else}
             <label class="text-xs text-muted-foreground" for="opt-ble">{t('openprinttag.conn.device')}</label>
             <div class="flex gap-2">

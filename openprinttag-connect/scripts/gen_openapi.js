@@ -14,9 +14,9 @@ const doc = {
   paths: {
     "/status": { get: op("read-status", "Connection, running job and the tag in the editor", "The module's state.") },
     "/schema": { get: op("read-schema", "The OpenPrintTag fields", "Every field of the main and aux regions, with types, units and enum items.") },
-    "/ports": { post: op("list-ports", "Serial ports of the server", "The serial ports, the Flipper ones (USB 0483:5740) marked.") },
+    "/ports": { post: op("list-ports", "Serial ports of the server", "The serial ports, the Flipper ones (USB 0483:5740) marked; readers lists the allowed ports of other readers that are present (only when reader_ports is set).") },
     "/ble/devices": { post: op("scan-ble", "Search for Bluetooth devices near the server", "What a five second search found; only a Flipper it marks can be paired.") },
-    "/connect": { post: op("connect", "Connect to a Flipper", "The state after connecting.", "type usb or ble, and port or address. A Bluetooth address must be one the last search marked as a Flipper, or the Flipper connected before.") },
+    "/connect": { post: op("connect", "Connect to a Flipper", "The state after connecting.", "type usb, ble or reader, and port or address. A Bluetooth address must be one the last search marked as a Flipper, or the Flipper connected before; a reader port must be one of the module's reader_ports and is not a Flipper.") },
     "/ble/pair": { post: op("pair-ble", "Pair a Flipper over Bluetooth", "The state with the pair job running; it asks for the PIN in pin_wanted.", "address of the Flipper.") },
     "/ble/pin": { post: op("send-ble-pin", "Give the PIN the Flipper shows", "The state.", "pin, the six digits the Flipper shows.") },
     "/disconnect": { post: op("disconnect", "Disconnect the Flipper", "The state.") },

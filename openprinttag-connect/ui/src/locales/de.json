@@ -5,6 +5,8 @@
   "openprinttag.conn.usb": "USB",
   "openprinttag.conn.ble": "Bluetooth",
   "openprinttag.conn.port": "Serieller Port",
+  "openprinttag.conn.reader": "Anderer Leser",
+  "openprinttag.conn.readerHint": "Ein selbstgebauter NFC-V-Leser an einem seriellen Port, den der Betreiber freigegeben hat (Modul-Option reader_ports). Er liest und schreibt Tags wie der Flipper.",
   "openprinttag.conn.device": "Gerät",
   "openprinttag.conn.refresh": "Neu laden",
   "openprinttag.conn.scan": "Suchen",

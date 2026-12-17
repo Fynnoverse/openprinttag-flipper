@@ -37,6 +37,8 @@ const STR = {
     bridgeGot: "Tag taken from Connect",
     comPort: "COM port",
     reloadPorts: "Reload ports",
+    readerTab: "Other reader",
+    readerHint: "A home-built NFC-V reader on a serial port you allowed (start option --reader-port). It reads and writes tags like the Flipper.",
     device: "Device",
     scanFirst: "– scan first –",
     scan: "Scan",
@@ -161,6 +163,8 @@ const STR = {
     bleHint: "Einmalig koppeln: Windows-Einstellungen → Bluetooth und Geräte → Gerät hinzufügen → Flipper wählen und die PIN eingeben, die der Flipper zeigt. Danach hier suchen und verbinden.",
     advanced: "Erweitert",
     appPath: "App-Pfad auf dem Flipper",
+    readerTab: "Anderer Leser",
+    readerHint: "Ein selbstgebauter NFC-V-Leser an einem seriellen Port, den du freigegeben hast (Startoption --reader-port). Er liest und schreibt Tags wie der Flipper.",
     connect: "Verbinden",
     connecting: "Verbinde…",
     disconnect: "Trennen",
@@ -408,12 +412,20 @@ function setMode(m) {
   document.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === m));
   $("#usb-box").hidden = m !== "usb";
   $("#ble-box").hidden = m !== "ble";
+  $("#reader-box").hidden = m !== "reader";
+}
+
+// The "Other reader" tab exists only when the PC app was started with --reader-port.
+function setReadersEnabled(on) {
+  $("#seg-reader").hidden = !on;
+  if (!on && mode === "reader") setMode("usb");
 }
 
 async function loadPorts() {
   const sel = $("#port");
   try {
-    const { ports } = await api("/api/ports");
+    const { ports, readers } = await api("/api/ports");
+    fillReaders(readers || []);
     sel.innerHTML = "";
     if (!ports.length) { const o = document.createElement("option"); o.value = ""; setT(o, "noPort"); sel.appendChild(o); }
     for (const p of ports) {
@@ -423,6 +435,20 @@ async function loadPorts() {
       sel.appendChild(o);
     }
   } catch (e) { toast(e.message, true); }
+}
+
+function fillReaders(readers) {
+  const sel = $("#reader-port");
+  const keep = sel.value;
+  sel.innerHTML = "";
+  if (!readers.length) { const o = document.createElement("option"); o.value = ""; setT(o, "noPort"); sel.appendChild(o); }
+  for (const p of readers) {
+    const o = document.createElement("option");
+    o.value = p.port;
+    o.textContent = `${p.port} · ${p.description}`;
+    sel.appendChild(o);
+  }
+  if (readers.some((p) => p.port === keep)) sel.value = keep;
 }
 
 async function bleScan() {
@@ -448,7 +474,9 @@ async function connect() {
   btn.disabled = true; setT(btn, "connecting");
   try {
     const body = { type: mode, app_path: $("#app-path").value.trim() };
-    if (mode === "usb") body.port = $("#port").value; else body.address = $("#ble-dev").value;
+    if (mode === "usb") body.port = $("#port").value;
+    else if (mode === "reader") body.port = $("#reader-port").value;
+    else body.address = $("#ble-dev").value;
     const r = await api("/api/connect", { body });
     toast(t("connectedToast", { t: r.transport }));
   } catch (e) { toast(e.message, true); }
@@ -519,6 +547,7 @@ async function refreshStatus() {
   try {
     const s = await api("/api/status");
     setConnected(s.connected, s.transport);
+    setReadersEnabled(!!s.readers_enabled);
     renderBridge(s.bridge);
     handleFlipperRequest(s.flipper_request);
     return s;
@@ -1037,6 +1066,7 @@ async function init() {
   setLang(lang);
   document.querySelectorAll(".seg-btn").forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
   $("#ports-refresh").onclick = loadPorts;
+  $("#reader-refresh").onclick = loadPorts;
   $("#ble-scan").onclick = bleScan;
   $("#connect").onclick = connect;
   $("#disconnect").onclick = disconnect;

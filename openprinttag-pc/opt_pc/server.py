@@ -18,7 +18,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from . import codec, i18n
+from . import codec, i18n, reader_device
 from .bridge import Bridge, BridgeError
 from .flipper import (
     DEFAULT_APP_PATH,
@@ -167,6 +167,7 @@ async def api_status(request):
         app_version=S.app_version,
         device_status=i18n.render(S.last_status, lang_of(request)),
         busy=bool(S.device and S.device.busy.locked()),
+        readers_enabled=reader_device.enabled(),
         flipper_request=S.flipper_request(),
         bridge=BRIDGE.info(),
         tag=S.tag_info(),
@@ -175,7 +176,7 @@ async def api_status(request):
 
 @guarded
 async def api_ports(request):
-    return ok(ports=SerialTransport.list_ports())
+    return ok(ports=SerialTransport.list_ports(), readers=reader_device.present_readers())
 
 
 @guarded
@@ -183,11 +184,30 @@ async def api_ble_scan(request):
     return ok(devices=await BleTransport.scan(5.0))
 
 
+async def _connect_reader(body):
+    """A reader other than a Flipper: only an allowed, present, non-Flipper serial port (reader_device)."""
+
+    def on_disconnect():
+        S.device = None
+        S.last_status = i18n.Msg("st_disconnected")
+        asyncio.ensure_future(BRIDGE.unshare())
+
+    link, device, name = await reader_device.open_reader(str(body.get("port") or ""), on_disconnect)
+    S.request_kind = None
+    S.rpc, S.device = link, device
+    S.transport_name = name
+    S.app_version = None
+    S.last_status = i18n.Msg("st_connected")
+    return ok(transport=name, app_version=None)
+
+
 @guarded
 async def api_connect(request):
     body = await request.json()
     await _disconnect()
     kind = body.get("type")
+    if kind == "reader":
+        return await _connect_reader(body)
     if kind == "usb":
         port = body.get("port")
         if not port:
@@ -481,6 +501,8 @@ def main():
     ap = argparse.ArgumentParser(description="OpenPrintTag PC – Flipper Zero als NFC-Leser/-Schreiber")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--bridge-url", help="module address on the Connect server (token and bridge key come from OPT_BRIDGE_TOKEN and OPT_BRIDGE_KEY)")
+    ap.add_argument("--reader-port", action="append", default=[], metavar="PORT",
+                    help="allow this serial port for a reader other than a Flipper (repeatable; also OPENPRINTTAG_READER_PORTS); off without it")
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--window", action="store_true", help="open the page as a standalone app window (Edge/Chrome app mode) instead of a browser tab")
     ap.add_argument("-v", "--verbose", action="store_true")
@@ -488,6 +510,7 @@ def main():
     if sys.stdout is None or sys.stderr is None:  # started with pythonw (no console)
         sys.stdout = sys.stderr = open(os.devnull, "w")
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    reader_device.configure(a.reader_port)
     if a.bridge_url:
         try:
             BRIDGE.preset(a.bridge_url, os.environ.get("OPT_BRIDGE_TOKEN", ""), os.environ.get("OPT_BRIDGE_KEY", ""))

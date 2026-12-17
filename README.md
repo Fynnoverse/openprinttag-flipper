@@ -34,6 +34,8 @@ wherever you need it.
 
 The PC app and the Connect extension both use the Flipper app in its PC mode, so install the Flipper app first.
 
+Work in progress: support for other NFC-V readers in the PC app and the Connect extension (the Flipper app stays Flipper-only). Concept and call for collaboration: [docs/multi-reader](docs/multi-reader/CONCEPT.md).
+
 ### Features
 
 - All fields of the OpenPrintTag specification: material, colours, properties, weights, temperatures,
@@ -106,6 +108,8 @@ wann und wo man es gerade braucht.
 | [`openprinttag-connect/`](openprinttag-connect/) | Erweiterung für **Prusa Connect Local**: der Tag-Editor in Connect, verknüpft mit den Spulen des Materials-Moduls | überall, wo Prusa Connect Local läuft (Raspberry Pi, Linux, Windows) – auf einem lokalen Gerät, an dem der Flipper hängt oder in dessen Nähe er ist |
 
 PC-App und Connect-Erweiterung nutzen die Flipper-App in ihrem PC-Modus – die Flipper-App also zuerst installieren.
+
+In Arbeit: Unterstützung weiterer NFC-V-Leser in PC-App und Connect-Erweiterung (die Flipper-App bleibt nur für den Flipper). Konzept und Aufruf zur Zusammenarbeit: [docs/multi-reader](docs/multi-reader/CONCEPT.md).
 
 ### Funktionen
 

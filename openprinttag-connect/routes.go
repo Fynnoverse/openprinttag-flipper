@@ -18,6 +18,7 @@ import (
 	"github.com/prusa3d/prusa-connect/sdk/fault"
 
 	"github.com/fynnoverse/openprinttag-connect/internal/flipper"
+	"github.com/fynnoverse/openprinttag-connect/internal/nfcv"
 	"github.com/fynnoverse/openprinttag-connect/internal/opt"
 )
 
@@ -135,6 +136,7 @@ type server struct {
 	pinCh    chan uint32 // where POST /ble/pin delivers it
 	access   accessChecker
 	flippers map[string]bool // Bluetooth addresses the last search identified as a Flipper
+	readers  []string        // serial ports that may be opened as another reader; none = off
 }
 
 func newServer(ctx context.Context) *server {
@@ -153,6 +155,7 @@ func (s *server) configure(set Settings, dataDir string) {
 		fmt.Fprintf(os.Stderr, "openprinttag: bridge_key is shorter than %d characters; the bridge stays off\n", minBridgeKey)
 	}
 	s.settings = set
+	s.readers = nfcv.ParseAllowList(set.ReaderPorts)
 	s.dataDir = dataDir
 	s.loadLinksLocked()
 	s.mu.Unlock()
@@ -316,11 +319,16 @@ func (s *server) needDevice() (device, *fault.Fault) {
 	return s.dev, nil
 }
 
-// connect opens target ("usb:<port>" or "ble:<address>") and starts the app.
+// connect opens target ("usb:<port>" or "ble:<address>" for a Flipper, which
+// starts the app; "reader:<port>" for another reader, only when the operator
+// listed that port in reader_ports).
 func (s *server) connect(target string) error {
 	kind, addr, ok := strings.Cut(target, ":")
-	if !ok || addr == "" || (kind != "usb" && kind != "ble") {
-		return fmt.Errorf("connection target %q is neither usb:<port> nor ble:<address>", target)
+	if !ok || addr == "" || (kind != "usb" && kind != "ble" && kind != "reader") {
+		return fmt.Errorf("connection target %q is neither usb:<port>, ble:<address> nor reader:<port>", target)
+	}
+	if kind == "reader" && len(s.readerPorts()) == 0 {
+		return errors.New("other readers are switched off: list the serial port in this module's option reader_ports")
 	}
 	s.mu.Lock()
 	old := s.dev
@@ -341,7 +349,7 @@ func (s *server) connect(target string) error {
 		mine device
 		lost bool
 	)
-	dev, err := openDevice(ctx, kind, addr, appPath, func(status string) {
+	dev, err := s.openAny(ctx, kind, addr, appPath, func(status string) {
 		s.mu.Lock()
 		s.status = status
 		s.mu.Unlock()
@@ -432,6 +440,7 @@ func (s *server) stateView() map[string]any {
 		"persistent": s.dataDir != "",
 		"can_pair":   flipper.CanPair,
 		"pin_wanted": s.pinWant,
+		"readers":    len(s.readers) > 0,
 	}
 	if s.reqKind != "" && time.Since(s.reqAt) < requestTTL {
 		st["flipper_request"] = map[string]any{"id": s.reqID, "kind": s.reqKind}
@@ -550,7 +559,15 @@ func (s *server) routes() http.Handler {
 		if err != nil {
 			return DeviceFailed.New("cannot list serial ports").With(fault.StringParam("reason", err.Error()))
 		}
-		answer(w, http.StatusOK, map[string]any{"ports": ports})
+		out := map[string]any{"ports": ports}
+		if allow := s.readerPorts(); len(allow) > 0 {
+			readers, err := allowedReaderPorts(allow)
+			if err != nil {
+				return DeviceFailed.New("cannot list serial ports").With(fault.StringParam("reason", err.Error()))
+			}
+			out["readers"] = readers
+		}
+		answer(w, http.StatusOK, out)
 		return nil
 	})
 
@@ -575,6 +592,8 @@ func (s *server) routes() http.Handler {
 			target = "usb:" + f.Port
 		case "ble":
 			target = "ble:" + f.Address
+		case "reader":
+			target = "reader:" + f.Port
 		}
 		if target == "" || strings.HasSuffix(target, ":") {
 			return BadRequest.New("choose a port or a Bluetooth device").With(fault.StringParam("reason", "type, port or address missing"))
@@ -588,6 +607,16 @@ func (s *server) routes() http.Handler {
 					With(fault.StringParam("reason", err.Error()))
 			}
 			target = "usb:" + port
+		}
+		// Another reader is opened only from the operator's list of ports; the
+		// port must be listed by the system right now and must not be a Flipper.
+		if f.Type == "reader" {
+			port, err := checkReaderPort(s.readerPorts(), f.Port)
+			if err != nil {
+				return ReaderNotAllowed.New("that serial port may not be used as a reader").
+					With(fault.StringParam("reason", err.Error()))
+			}
+			target = "reader:" + port
 		}
 		// A Bluetooth device is opened only when the last search marked it as a
 		// Flipper or it is the Flipper connected before; OpenBLE checks the

@@ -1,0 +1,477 @@
+{
+  "_comment": "Shared test vectors for the tag layer (docs/multi-reader/TAG-LAYER.md). Both the Go (openprinttag-connect/internal/nfcv) and the Python (openprinttag-pc/opt_pc/readers) implementation replay these; change them only together with TAG-LAYER.md. A data value is {hex}, {repeat, times}, {seq: n} (byte i = i mod 256) or {segments: [data, ...]}. UIDs are canonical: 8 bytes, E0 first (MSB first).",
+  "version": 1,
+  "tags": {
+    "small": {
+      "uid": "E0040108662F6FBC",
+      "block_size": 4,
+      "block_count": 8,
+      "ic_ref": 3,
+      "memory": {
+        "seq": 32
+      }
+    },
+    "slix2": {
+      "uid": "E0040108662F6FBC",
+      "block_size": 4,
+      "block_count": 80,
+      "ic_ref": 3,
+      "memory": {
+        "seq": 320
+      }
+    }
+  },
+  "frames": {
+    "_comment": "ISO 15693 frames without CRC, addressed mode. The UID goes into the frame LSB first, i.e. reversed from the canonical order.",
+    "uid": "E0040108662F6FBC",
+    "inventory": "260100",
+    "read_block_5": "222 0BC6F2F660801 04E005",
+    "write_block_3": "2221BC6F2F66080 104E003 AABBCCDD",
+    "system_info": "222BBC6F2F660801 04E0",
+    "security_status_0_8": "222CBC6F2F66080104E00007",
+    "responses": [
+      {
+        "name": "system info of a 80 x 4 tag (dsfid, afi, memory size, ic ref present)",
+        "bytes": "000F BC6F2F660801 04E0 00 00 4F03 03",
+        "expect": {
+          "uid": "E0040108662F6FBC",
+          "block_count": 80,
+          "block_size": 4,
+          "ic_ref": 3
+        }
+      },
+      {
+        "name": "system info without ic reference",
+        "bytes": "0007 BC6F2F660801 04E0 00 00 0703",
+        "expect": {
+          "uid": "E0040108662F6FBC",
+          "block_count": 8,
+          "block_size": 4,
+          "ic_ref": -1
+        }
+      },
+      {
+        "name": "tag error response",
+        "bytes": "0112",
+        "expect": {
+          "tag_error": 18
+        }
+      },
+      {
+        "name": "inventory response",
+        "bytes": "0000 BC6F2F660801 04E0",
+        "expect": {
+          "uid": "E0040108662F6FBC"
+        }
+      },
+      {
+        "name": "security status of 8 blocks, block 2 and 3 locked",
+        "bytes": "00 00 00 01 01 00 00 00 00",
+        "expect": {
+          "locked": [
+            2,
+            3
+          ]
+        }
+      }
+    ]
+  },
+  "read": [
+    {
+      "name": "reads a small tag",
+      "tag": "small",
+      "expect": {
+        "uid": "E0040108662F6FBC",
+        "block_count": 8,
+        "block_size": 4,
+        "memory": {
+          "seq": 32
+        }
+      }
+    },
+    {
+      "name": "reads an 80 x 4 tag",
+      "tag": "slix2",
+      "expect": {
+        "uid": "E0040108662F6FBC",
+        "block_count": 80,
+        "block_size": 4,
+        "memory": {
+          "seq": 320
+        }
+      }
+    },
+    {
+      "name": "no tag in the field",
+      "tag": null,
+      "expect": {
+        "error": "no tag"
+      }
+    },
+    {
+      "name": "a transport error on a read is retried",
+      "tag": "small",
+      "faults": {
+        "read_transport_errors": {
+          "block": 3,
+          "times": 2
+        }
+      },
+      "expect": {
+        "uid": "E0040108662F6FBC",
+        "block_count": 8,
+        "block_size": 4,
+        "memory": {
+          "seq": 32
+        }
+      }
+    },
+    {
+      "name": "a read that keeps failing gives up after three tries",
+      "tag": "small",
+      "faults": {
+        "read_transport_errors": {
+          "block": 3,
+          "times": 3
+        }
+      },
+      "expect": {
+        "error": "Read block 3 failed"
+      }
+    },
+    {
+      "name": "a tag error on a read is not retried",
+      "tag": "small",
+      "faults": {
+        "read_tag_error": {
+          "block": 7,
+          "code": 15
+        }
+      },
+      "expect": {
+        "error": "Read block 7 failed"
+      }
+    }
+  ],
+  "write": [
+    {
+      "name": "identical image writes nothing",
+      "tag": "small",
+      "image": {
+        "seq": 32
+      },
+      "expect": {
+        "ok": true,
+        "written": 0,
+        "message": "Tag already up to date.",
+        "write_attempts": [],
+        "final": {
+          "seq": 32
+        }
+      }
+    },
+    {
+      "name": "only changed blocks are written",
+      "tag": "small",
+      "image": {
+        "hex": "00010203 04050607 FFFFFFFF 0C0D0E0F 10111213 11223344 18191A1B 1C1D1E1F"
+      },
+      "expect": {
+        "ok": true,
+        "written": 2,
+        "message": "2 block(s) written and verified.",
+        "write_attempts": [
+          2,
+          5
+        ],
+        "final": {
+          "hex": "00010203 04050607 FFFFFFFF 0C0D0E0F 10111213 11223344 18191A1B 1C1D1E1F"
+        }
+      }
+    },
+    {
+      "name": "a short image leaves the blocks behind it as they are",
+      "tag": "small",
+      "image": {
+        "hex": "00010203 AABBCCDD 08090A0B 0C0D0E0F"
+      },
+      "expect": {
+        "ok": true,
+        "written": 1,
+        "write_attempts": [
+          1
+        ],
+        "final": {
+          "hex": "00010203 AABBCCDD 08090A0B 0C0D0E0F 10111213 14151617 18191A1B 1C1D1E1F"
+        }
+      }
+    },
+    {
+      "name": "an image that is not a whole number of blocks loses its tail",
+      "tag": "small",
+      "image": {
+        "hex": "FFFFFFFF 04050607 08090A0B 0C0D0E0F EEEE"
+      },
+      "expect": {
+        "ok": true,
+        "written": 1,
+        "write_attempts": [
+          0
+        ],
+        "final": {
+          "hex": "FFFFFFFF 04050607 08090A0B 0C0D0E0F 10111213 14151617 18191A1B 1C1D1E1F"
+        }
+      }
+    },
+    {
+      "name": "an image longer than the tag is cut to the tag",
+      "tag": "small",
+      "image": {
+        "segments": [
+          {
+            "hex": "FFFFFFFF"
+          },
+          {
+            "hex": "04050607 08090A0B 0C0D0E0F 10111213 14151617 18191A1B 1C1D1E1F"
+          },
+          {
+            "repeat": "AA",
+            "times": 8
+          }
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "written": 1,
+        "write_attempts": [
+          0
+        ],
+        "final": {
+          "hex": "FFFFFFFF 04050607 08090A0B 0C0D0E0F 10111213 14151617 18191A1B 1C1D1E1F"
+        }
+      }
+    },
+    {
+      "name": "a different tag is refused before anything is written",
+      "tag": "small",
+      "image": {
+        "hex": "FFFFFFFF 04050607 08090A0B 0C0D0E0F 10111213 14151617 18191A1B 1C1D1E1F"
+      },
+      "uid_check": "E0040108662F6FBD",
+      "expect": {
+        "ok": false,
+        "error": "UID mismatch",
+        "write_attempts": [],
+        "final": {
+          "seq": 32
+        }
+      }
+    },
+    {
+      "name": "the expected tag is written",
+      "tag": "small",
+      "image": {
+        "hex": "FFFFFFFF 04050607 08090A0B 0C0D0E0F 10111213 14151617 18191A1B 1C1D1E1F"
+      },
+      "uid_check": "E0040108662F6FBC",
+      "expect": {
+        "ok": true,
+        "written": 1,
+        "write_attempts": [
+          0
+        ]
+      }
+    },
+    {
+      "name": "a locked block that needs a change stops the write at that block",
+      "tag": "small",
+      "faults": {
+        "locked": [
+          2
+        ]
+      },
+      "image": {
+        "hex": "00010203 AABBCCDD FFFFFFFF 0C0D0E0F 10111213 14151617 18191A1B 1C1D1E1F"
+      },
+      "expect": {
+        "ok": false,
+        "error": "Block 2 is locked",
+        "write_attempts": [
+          1
+        ],
+        "final": {
+          "hex": "00010203 AABBCCDD 08090A0B 0C0D0E0F 10111213 14151617 18191A1B 1C1D1E1F"
+        }
+      }
+    },
+    {
+      "name": "a locked block that does not change is no problem",
+      "tag": "small",
+      "faults": {
+        "locked": [
+          3
+        ]
+      },
+      "image": {
+        "hex": "00010203 AABBCCDD 08090A0B 0C0D0E0F 10111213 14151617 18191A1B 1C1D1E1F"
+      },
+      "expect": {
+        "ok": true,
+        "written": 1,
+        "write_attempts": [
+          1
+        ]
+      }
+    },
+    {
+      "name": "a tag error on a write is reported and not retried",
+      "tag": "small",
+      "faults": {
+        "write_tag_error": {
+          "block": 2,
+          "code": 18
+        }
+      },
+      "image": {
+        "hex": "00010203 04050607 FFFFFFFF 0C0D0E0F 10111213 14151617 18191A1B 1C1D1E1F"
+      },
+      "expect": {
+        "ok": false,
+        "error": "Write block 2 failed",
+        "error_also": "0x12",
+        "write_attempts": [
+          2
+        ]
+      }
+    },
+    {
+      "name": "a transport error on a write is retried",
+      "tag": "small",
+      "faults": {
+        "write_transport_errors": {
+          "block": 2,
+          "times": 2
+        }
+      },
+      "image": {
+        "hex": "00010203 04050607 FFFFFFFF 0C0D0E0F 10111213 14151617 18191A1B 1C1D1E1F"
+      },
+      "expect": {
+        "ok": true,
+        "written": 1,
+        "write_attempts": [
+          2,
+          2,
+          2
+        ],
+        "final": {
+          "hex": "00010203 04050607 FFFFFFFF 0C0D0E0F 10111213 14151617 18191A1B 1C1D1E1F"
+        }
+      }
+    },
+    {
+      "name": "a write that keeps failing gives up after three tries",
+      "tag": "small",
+      "faults": {
+        "write_transport_errors": {
+          "block": 2,
+          "times": 3
+        }
+      },
+      "image": {
+        "hex": "00010203 04050607 FFFFFFFF 0C0D0E0F 10111213 14151617 18191A1B 1C1D1E1F"
+      },
+      "expect": {
+        "ok": false,
+        "error": "Write block 2 failed",
+        "write_attempts": [
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "name": "a block that reads back differently fails the verification",
+      "tag": "small",
+      "faults": {
+        "corrupt_write": 2
+      },
+      "image": {
+        "hex": "00010203 04050607 FFFFFFFF 0C0D0E0F 10111213 14151617 18191A1B 1C1D1E1F"
+      },
+      "expect": {
+        "ok": false,
+        "error": "Verify of block 2 failed",
+        "write_attempts": [
+          2
+        ]
+      }
+    },
+    {
+      "name": "the counter block of an 80 x 4 tag is never written",
+      "tag": "slix2",
+      "image": {
+        "repeat": "A5A5A5A5",
+        "times": 80
+      },
+      "expect": {
+        "ok": true,
+        "written": 79,
+        "write_attempts": {
+          "range": [
+            0,
+            78
+          ]
+        },
+        "final": {
+          "segments": [
+            {
+              "repeat": "A5A5A5A5",
+              "times": 79
+            },
+            {
+              "hex": "3C3D3E3F"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "serial": {
+    "_comment": "Frames of READER-PROTOCOL.md with their CRC. crc_check: CRC-16/CCITT-FALSE of ASCII 123456789. Each frame is the complete wire bytes; type and payload are what it decodes to.",
+    "crc_check": "29B1",
+    "frames": [
+      {
+        "name": "INFO request",
+        "frame": "A50100018DEB",
+        "type": 1,
+        "payload": ""
+      },
+      {
+        "name": "TRANSCEIVE system info, 100 ms",
+        "frame": "A50D00026400222BBC6F2F66080104E0A818",
+        "type": 2,
+        "payload": "6400222BBC6F2F66080104E0"
+      },
+      {
+        "name": "INFO_RSP proto 0, no capabilities, name 'ESP32-PN5180 v0.3'",
+        "frame": "A515008100000045535033322D504E353138302076302E33D956",
+        "type": 129,
+        "payload": "00000045535033322D504E353138302076302E33"
+      },
+      {
+        "name": "TRANSCEIVE_RSP status 0 with answer 00 00",
+        "frame": "A5040082000000E138",
+        "type": 130,
+        "payload": "000000"
+      },
+      {
+        "name": "TRANSCEIVE_RSP status 1 (no response)",
+        "frame": "A5020082017304",
+        "type": 130,
+        "payload": "01"
+      }
+    ]
+  }
+}

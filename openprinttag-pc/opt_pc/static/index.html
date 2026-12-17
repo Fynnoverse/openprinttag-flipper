@@ -30,6 +30,7 @@
       <div class="seg" role="tablist">
         <button type="button" class="seg-btn active" data-mode="usb">USB</button>
         <button type="button" class="seg-btn" data-mode="ble">Bluetooth</button>
+        <button type="button" class="seg-btn" data-mode="reader" id="seg-reader" data-i18n="readerTab" hidden>Other reader</button>
       </div>
       <div id="usb-box">
         <label class="lbl" for="port" data-i18n="comPort">COM port</label>
@@ -37,6 +38,14 @@
           <select id="port"></select>
           <button type="button" class="btn ghost icon" id="ports-refresh" title="Reload ports" data-i18n-title="reloadPorts">↻</button>
         </div>
+      </div>
+      <div id="reader-box" hidden>
+        <label class="lbl" for="reader-port" data-i18n="comPort">COM port</label>
+        <div class="row">
+          <select id="reader-port"></select>
+          <button type="button" class="btn ghost icon" id="reader-refresh" title="Reload ports" data-i18n-title="reloadPorts">↻</button>
+        </div>
+        <p class="hint" data-i18n="readerHint">A home-built NFC-V reader on a serial port you allowed (start option --reader-port). It reads and writes tags like the Flipper.</p>
       </div>
       <div id="ble-box" hidden>
         <label class="lbl" for="ble-dev" data-i18n="device">Device</label>

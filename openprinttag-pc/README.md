@@ -87,6 +87,17 @@ Connect the Flipper first, then tick *Let Connect use this Flipper*. Use https: 
 travels unencrypted (the app warns). Only one Flipper is attached to a module at a time; a Flipper connected
 on the Connect server itself is replaced, and a bridge that stays silent for 30 seconds is dropped.
 
+### Other NFC readers (off by default)
+
+Besides the Flipper, a home-built reader that speaks the serial
+[reader protocol](../docs/multi-reader/READER-PROTOCOL.md) (draft) can be used. This is **off** unless you allow
+serial ports: `python run.py --reader-port COM7` (repeatable) or the environment variable
+`OPENPRINTTAG_READER_PORTS` (comma or space separated). Only such a port is ever opened, and only while the system
+lists it and it is not a Flipper; the reader must answer the INFO handshake within a second. Allowed ports that are
+present are offered by `/api/ports` (`readers`) and connected with `{"type": "reader", "port": ...}`; `/api/status`
+reports `readers_enabled`. Nothing here is tested on real reader hardware yet, see
+[docs/multi-reader](../docs/multi-reader/CONCEPT.md).
+
 ### Features
 
 - All fields of the OpenPrintTag specification (material, colors, properties, weights, temperatures,
@@ -191,6 +202,17 @@ und `OPT_BRIDGE_TOKEN` und `OPT_BRIDGE_KEY` als Umgebungsvariablen übergeben. E
 https verwenden: Über http geht das Token unverschlüsselt (die App warnt). Pro Modul ist immer nur ein Flipper
 angebunden; ein am Connect-Server selbst verbundener Flipper wird ersetzt, und eine Bridge, die 30 Sekunden
 schweigt, wird getrennt.
+
+### Andere NFC-Leser (standardmäßig aus)
+
+Neben dem Flipper kann ein Eigenbau-Leser genutzt werden, der das serielle
+[Reader-Protokoll](../docs/multi-reader/READER-PROTOCOL.md) (Entwurf) spricht. Das ist **aus**, solange keine
+seriellen Ports freigegeben sind: `python run.py --reader-port COM7` (mehrfach möglich) oder die Umgebungsvariable
+`OPENPRINTTAG_READER_PORTS` (durch Komma oder Leerzeichen getrennt). Nur ein solcher Port wird geöffnet, nur solange
+das System ihn listet und er kein Flipper ist; der Leser muss den INFO-Handshake innerhalb einer Sekunde beantworten.
+Freigegebene, vorhandene Ports liefert `/api/ports` (`readers`), verbunden wird mit `{"type": "reader", "port": ...}`;
+`/api/status` meldet `readers_enabled`. Noch nicht an echter Leser-Hardware getestet, siehe
+[docs/multi-reader](../docs/multi-reader/CONCEPT.md).
 
 ### Funktionen
 
