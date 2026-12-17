@@ -76,10 +76,10 @@ Every part's interface is available in English (default) and German; the guides 
 
 ### License
 
-[MIT](LICENSE) © 2026 Fynnoverse.
+[GPL-3.0-or-later](LICENSE) © 2026 Fynnoverse.
 
 The OpenPrintTag field definitions and the reference codec come from Prusa Research
-([OpenPrintTag](https://github.com/prusa3d/OpenPrintTag)), also MIT. OpenPrintTag, Prusa and Prusa Connect
+([OpenPrintTag](https://github.com/prusa3d/OpenPrintTag)), under the MIT License (kept as is, GPL-compatible). OpenPrintTag, Prusa and Prusa Connect
 are trademarks of Prusa Research a.s.; this project is not affiliated with or endorsed by Prusa Research.
 Flipper Zero is a trademark of Flipper Devices Inc.
 
@@ -158,9 +158,9 @@ Alle Teile sind auf Englisch (Standard) und Deutsch bedienbar; auch die Anleitun
 
 ### Lizenz
 
-[MIT](LICENSE) © 2026 Fynnoverse. Rechtlich verbindlich ist der englische Text in [LICENSE](LICENSE).
+[GPL-3.0-or-later](LICENSE) © 2026 Fynnoverse. Rechtlich verbindlich ist der englische Text in [LICENSE](LICENSE).
 
 Die OpenPrintTag-Felddefinitionen und der Referenz-Codec stammen von Prusa Research
-([OpenPrintTag](https://github.com/prusa3d/OpenPrintTag)), ebenfalls MIT. OpenPrintTag, Prusa und Prusa Connect
+([OpenPrintTag](https://github.com/prusa3d/OpenPrintTag)), unter der MIT-Lizenz (unverändert, GPL-kompatibel). OpenPrintTag, Prusa und Prusa Connect
 sind Marken der Prusa Research a.s.; dieses Projekt steht in keiner Verbindung zu Prusa Research und wird
 nicht von ihr unterstützt. Flipper Zero ist eine Marke der Flipper Devices Inc.

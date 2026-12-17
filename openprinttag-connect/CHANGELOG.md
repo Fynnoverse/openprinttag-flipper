@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.1.6
+
+- The editor can put a spool on a printer slot or tool: the new section "On the printer" lists the printers and their tools or slots from the Materials module and assigns the spool of the tag to one. A slot that is busy, printing or reports its own filament is refused with the reason shown.
+- Materials: pick a material by brand and name from the catalogue to fill in the editor; the brand field suggests the known brands. "Materials → tag" takes the weight left of a linked spool into the editor, optionally writing the tag at once; the weights of tag and Materials are shown side by side.
+- Bluetooth: Flippers with a custom Bluetooth name are found (the 16-bit Flipper advertising UUID 0x3080-0x308F is accepted by the scan and the pairing check).
+- The OpenPrintTag PC app starts as its own window without a console, and a desktop shortcut can be created.
+- The license is now GPL-3.0-or-later (was MIT). Prusa's OpenPrintTag field tables and codec stay under MIT.
+- Longer extension summary in the manifest.
+
+## 0.1.5
 
 - Bridge: a Flipper attached to another computer works through OpenPrintTag PC. The PC connects out to this module (`POST /bridge/attach`, `/bridge/next` as an 8 second long poll, `/bridge/result`, `/bridge/event`, `/bridge/detach`) and its Flipper becomes the module's device, shown as `bridge:…`; read, write, cancel and the requests picked on the Flipper work as on a local one. `POST /bridge/tag` puts a tag into the editor, `POST /bridge/pull` takes the editor's tag, `POST /bridge/check` tests the credentials. The bridge needs the new secret option `bridge_key` (16 characters or more) besides the caller's API token: every call carries it as `key` in the body, a module without it refuses the whole bridge, and a wrong key waits half a second before the refusal (`BRIDGE_KEY_REFUSED`). All routes take `operate_resource` (`/bridge/pull` `view_resource`); a tag from the PC is checked like one from a local Flipper, a session id is needed for every call, another attach or a disconnect ends the session (410 `BRIDGE_GONE`), and 30 seconds of silence drop it.
 - Read tag and Write tag can be started on the Flipper itself (protocol version 2). The page runs the read, or the write of the data in its editor, as if its own button was pressed; a write is confirmed on the Flipper first. New route `POST /reject` tells the Flipper when the page cannot do it; `GET /status` carries `flipper_request`.

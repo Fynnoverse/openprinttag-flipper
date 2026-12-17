@@ -8,9 +8,11 @@
     def: FieldDef;
     values: Values;
     categories: Record<string, string>;
-    onchange: () => void;
+    onchange: (name: string) => void;
+    // Suggestions for a text field; anything else typed is kept as it is.
+    suggestions?: string[] | undefined;
   }
-  let { def, values, categories, onchange }: Props = $props();
+  let { def, values, categories, onchange, suggestions }: Props = $props();
   const t = heldHost().t;
 
   const id = $derived(`opt-${def.name}`);
@@ -28,7 +30,7 @@
     } else {
       values[def.name] = v;
     }
-    onchange();
+    onchange(def.name);
   };
 
   const asText = (v: unknown) => (v === undefined || v === null ? '' : String(v));
@@ -169,6 +171,8 @@
         min={def.min}
         max={def.max}
         maxlength={def.type === 'string' ? def.max_length : undefined}
+        list={suggestions ? `${id}-list` : undefined}
+        autocomplete={suggestions ? 'off' : undefined}
         class={[
           'h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm',
           def.type === 'uuid' && 'font-mono',
@@ -183,6 +187,11 @@
         }}
       />
       {#if unit}<span class="text-xs whitespace-nowrap text-muted-foreground">{unit}</span>{/if}
+      {#if suggestions}
+        <datalist id="{id}-list">
+          {#each suggestions as s (s)}<option value={s}></option>{/each}
+        </datalist>
+      {/if}
     </div>
   {/if}
 </div>

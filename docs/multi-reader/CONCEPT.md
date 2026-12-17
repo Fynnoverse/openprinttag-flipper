@@ -80,7 +80,7 @@ Run the tests: `go test ./...` in `openprinttag-connect/`, and `py -m pytest tes
    tests of your reader once a backend exists, and record the result in [HARDWARE.md](HARDWARE.md).
 4. Write or port a firmware that speaks the protocol, and add test vectors for cases we missed.
 
-Everything is MIT-licensed like the rest of the repository. This project is not affiliated with Prusa Research.
+Everything is GPL-3.0-licensed like the rest of the repository. This project is not affiliated with Prusa Research.
 
 ---
 
@@ -142,4 +142,4 @@ PC/SC-Backend, eine Referenz-Firmware für ESP32.
    ein Backend gibt, und trage das Ergebnis in [HARDWARE.md](HARDWARE.md) ein.
 4. Eine Firmware schreiben oder portieren, die das Protokoll spricht, und Testvektoren für übersehene Fälle ergänzen.
 
-Alles unter MIT-Lizenz wie der Rest des Repositorys. Das Projekt steht in keiner Verbindung zu Prusa Research.
+Alles unter GPL-3.0 wie der Rest des Repositorys. Das Projekt steht in keiner Verbindung zu Prusa Research.
