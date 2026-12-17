@@ -4,9 +4,15 @@
 name: openprinttag
 title: OpenPrintTag (Flipper Zero)
 kind: sink
-version: 0.1.5
-license: MIT
-summary: Reads, edits and writes OpenPrintTag filament tags with a Flipper Zero attached to the server over USB or Bluetooth.
+version: 0.1.6
+license: GPL-3.0-or-later
+summary: >-
+  Read, edit and write Prusa OpenPrintTag NFC filament tags (NFC-V / ISO 15693, NXP ICODE SLIX2) with a Flipper Zero
+  connected to the Connect server via USB or Bluetooth. Edit every field of the spec (material, colours, temperatures,
+  weights, dates, UUIDs) and keep the remaining weight up to date, or tag spools that came without one. Import and
+  export .bin and Flipper .nfc dumps. Tags can be linked to the spools of the Materials module: add a scanned spool
+  to Materials, write a tag from an existing spool, and sync the remaining weight. Needs the OpenPrintTag app on the
+  Flipper (Momentum firmware). Works on Raspberry Pi, Linux and Windows.
 codeowner: Fynnoverse
 contract_major: 1
 openapi: openapi.json

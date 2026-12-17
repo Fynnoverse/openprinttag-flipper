@@ -106,6 +106,38 @@ export interface Spool {
   remaining_weight_g?: number;
   archived_at?: string | null;
 }
+export interface Printer {
+  id: string;
+  name: string;
+  model: string;
+  connected: boolean;
+  state: string;
+  may_operate: boolean;
+}
+export interface Tool {
+  id: string;
+  kind: 'head' | 'slot';
+  assignment: { material_name: string; brand_name: string; type: string; abbreviation: string; spool_id?: number } | null;
+  reported: { abbreviation: string; type: string } | null;
+  // Why an assign is refused, empty when it is allowed.
+  assign: string;
+  pending?: { state: string };
+}
+export interface Brand {
+  uuid: string;
+  slug: string;
+  name: string;
+}
+export interface MaterialRow {
+  uuid: string;
+  name: string;
+  brand_name: string;
+  class: string;
+  type: string;
+  abbreviation?: string;
+  color_rgba: string;
+  is_custom: boolean;
+}
 export interface Edit {
   main: Values;
   aux: Values;
@@ -168,6 +200,28 @@ export const apiOn = (host: ModuleHost) => {
       mat('POST', '/custom-materials', { body: fields }) as Promise<{ uuid: string }>,
     addSpool: (draft: Values) => mat('POST', '/spools', { body: draft }) as Promise<{ added: number; ids: number[] }>,
     patchSpool: (id: number, patch: Values) => mat('PATCH', '/spools/{id}', { path: { id }, body: patch }) as Promise<Spool>,
+    brands: async (): Promise<Brand[]> =>
+      ((await mat('GET', '/catalogue/brands')) as { brands?: Brand[] }).brands ?? [],
+    // Materials of a brand (by slug) or matching some words, at most 300.
+    materialRows: async (query: Values): Promise<MaterialRow[]> => {
+      const out: MaterialRow[] = [];
+      for (let offset = 0; offset < 300; ) {
+        const page = (await mat('GET', '/materials', { query: { ...query, offset, limit: 100 } })) as {
+          rows?: MaterialRow[];
+          next?: number;
+        };
+        out.push(...(page.rows ?? []));
+        if (page.next === undefined) break;
+        offset = page.next;
+      }
+      return out;
+    },
+    printers: async (): Promise<Printer[]> =>
+      ((await mat('GET', '/printers')) as { printers?: Printer[] }).printers ?? [],
+    tools: async (device: string): Promise<Tool[]> =>
+      ((await mat('GET', '/printers/{device}/tools', { path: { device } })) as { tools?: Tool[] }).tools ?? [],
+    assignTool: (device: string, tool: string, spoolId: number) =>
+      mat('PUT', '/printers/{device}/tools/{tool}', { path: { device, tool }, body: { spool_id: spoolId } }),
   };
 };
 

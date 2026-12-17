@@ -16,12 +16,16 @@
   import {
     apiOn,
     type BleDevice,
+    type Brand,
     type Decoded,
     type FieldDef,
+    type MaterialRow,
     type Port,
+    type Printer,
     type Schema,
     type Spool,
     type State,
+    type Tool,
     type Values,
   } from './api';
   import FieldInput from './field-input.svelte';
@@ -70,6 +74,12 @@
   let materialsMissing = $state(false);
   let links = $state<Record<string, { spool_id: number }>>({});
   let pickSpool = $state('');
+  let printers = $state<Printer[]>([]);
+  let printerId = $state(localStorage.getItem('openprinttag.printer') ?? '');
+  let tools = $state<Tool[]>([]);
+  let slot = $state('');
+  let brands = $state<Brand[]>([]);
+  let nameRows = $state<MaterialRow[]>([]);
 
   const say = (text: string, bad = false) => {
     notice = { text, bad };
@@ -163,7 +173,32 @@
       () => (materialsMissing = true),
     );
     api.links().then((r) => (links = r.links), failed);
+    api.brands().then((b) => (brands = b), () => (brands = []));
+    api.printers().then(
+      (list) => {
+        printers = list.filter((p) => p.may_operate);
+        if (!printers.some((p) => p.id === printerId)) printerId = printers[0]?.id ?? '';
+      },
+      () => (printers = []),
+    );
   };
+
+  // The tools (MMU slots) of the chosen printer; reloaded when it changes.
+  const loadTools = async (id: string) => {
+    try {
+      const list = await api.tools(id);
+      if (id === printerId) tools = list;
+    } catch {
+      if (id === printerId) tools = [];
+    }
+  };
+  $effect(() => {
+    const id = printerId;
+    if (id) localStorage.setItem('openprinttag.printer', id);
+    slot = '';
+    if (id) void loadTools(id);
+    else tools = [];
+  });
 
   // --------------------------------------------------------- connection --
   const scan = async () => {
@@ -228,7 +263,9 @@
     return out;
   });
 
-  const applyDefaults = () => {
+  // Fills what is still empty from the material type: temperatures, density,
+  // drying, and 1.75 mm for filament.
+  const fillDefaults = (announce: boolean) => {
     const type = byName.material_type?.items?.find((i) => i.name === main.material_type);
     let n = 0;
     for (const [k, v] of Object.entries(type?.defaults ?? {})) {
@@ -237,7 +274,119 @@
         n++;
       }
     }
-    say(t('openprinttag.edit.defaultsDone', { n }));
+    if (main.material_class !== 'SLA' && main.filament_diameter === undefined && byName.filament_diameter) {
+      main.filament_diameter = 1.75;
+      n++;
+    }
+    if (announce) say(t('openprinttag.edit.defaultsDone', { n }));
+    changed();
+  };
+  const applyDefaults = () => fillDefaults(true);
+
+  // ----------------------------------------- brand and material suggestions --
+  // Brands and materials come from the Materials catalogue; anything else
+  // typed in is kept, so a new brand or material needs no extra step.
+  const brandOptions = $derived(
+    [...new Set([...brands.map((b) => b.name), ...(spools ?? []).map((s) => s.brand_name)].filter(Boolean))].sort((a, b) =>
+      a.localeCompare(b),
+    ),
+  );
+  const nameOptions = $derived([...new Set(nameRows.map((r) => r.name))]);
+
+  let namesFor = '';
+  const loadNames = async (brand: string) => {
+    namesFor = brand;
+    if (!brand) {
+      nameRows = [];
+      return;
+    }
+    try {
+      const known = brands.find((b) => b.name.toLowerCase() === brand.toLowerCase());
+      const rows = await api.materialRows(known ? { brand: known.slug } : { q: brand });
+      if (namesFor === brand) nameRows = rows.filter((r) => r.brand_name.toLowerCase() === brand.toLowerCase());
+    } catch {
+      if (namesFor === brand) nameRows = [];
+    }
+  };
+  $effect(() => {
+    const brand = typeof main.brand_name === 'string' ? main.brand_name.trim() : '';
+    void loadNames(brand);
+  });
+
+  // uuids set by picking a catalogue entry; dropped again when the pick no longer fits.
+  const autoUuids: Values = {};
+  const setAuto = (k: string, v: string) => {
+    if (!byName[k]) return;
+    main[k] = v;
+    autoUuids[k] = v;
+  };
+  const dropAuto = (k: string) => {
+    if (main[k] !== undefined && main[k] === autoUuids[k]) delete main[k];
+    delete autoUuids[k];
+  };
+
+  // Material (key in Materials) → tag field.
+  const FROM_MATERIAL: [string, string][] = [
+    ['material_class', 'class'],
+    ['material_type', 'type'],
+    ['material_abbreviation', 'abbreviation'],
+    ['primary_color', 'color_rgba'],
+    ['density', 'density'],
+    ['min_print_temperature', 'min_print_temp'],
+    ['max_print_temperature', 'max_print_temp'],
+    ['preheat_temperature', 'preheat_temp'],
+    ['min_bed_temperature', 'min_bed_temp'],
+    ['max_bed_temperature', 'max_bed_temp'],
+    ['chamber_temperature', 'chamber_temp'],
+    ['min_chamber_temperature', 'min_chamber_temp'],
+    ['max_chamber_temperature', 'max_chamber_temp'],
+    ['drying_temperature', 'drying_temp'],
+    ['drying_time', 'drying_time_min'],
+    ['hardness_shore_a', 'hardness_shore_a'],
+    ['hardness_shore_d', 'hardness_shore_d'],
+    ['transmission_distance', 'transmission_distance'],
+    ['min_nozzle_diameter', 'min_nozzle_diameter'],
+  ];
+
+  const pickBrand = () => {
+    const name = typeof main.brand_name === 'string' ? main.brand_name.trim().toLowerCase() : '';
+    const known = brands.find((b) => b.name.toLowerCase() === name);
+    dropAuto('brand_uuid');
+    dropAuto('material_uuid');
+    if (known && main.brand_uuid === undefined) setAuto('brand_uuid', known.uuid);
+  };
+
+  // A name from Materials fills the material with what Materials knows of it,
+  // and the rest from the type's defaults.
+  const pickMaterial = async () => {
+    const name = typeof main.material_name === 'string' ? main.material_name.trim().toLowerCase() : '';
+    const row = nameRows.find((r) => r.name.toLowerCase() === name);
+    dropAuto('material_uuid');
+    if (!row) return;
+    try {
+      const detail = (await api.material(row.uuid)) as { material?: Values; custom?: Values };
+      const m: Values = detail.material ?? detail.custom ?? {};
+      for (const [field, key] of FROM_MATERIAL) {
+        let v = m[key] ?? (key === 'class' ? row.class : undefined);
+        if (v === undefined || v === null || v === '' || !byName[field]) continue;
+        if (field === 'primary_color' && typeof v === 'string') v = v.toLowerCase();
+        const items = byName[field].items;
+        if (byName[field].type === 'enum' && !items?.some((i) => i.name === v)) continue;
+        main[field] = v;
+      }
+      if (typeof m.diameter_um === 'number' && byName.filament_diameter) main.filament_diameter = m.diameter_um / 1000;
+      if (!row.is_custom) setAuto('material_uuid', row.uuid);
+      fillDefaults(false);
+      say(t('openprinttag.edit.pickedMaterial', { name: row.name }));
+    } catch (thrown) {
+      failed(thrown);
+    }
+  };
+
+  const edited = (name: string) => {
+    if (name === 'material_type' || name === 'material_class') fillDefaults(false);
+    else if (name === 'brand_name') pickBrand();
+    else if (name === 'material_name') void pickMaterial();
     changed();
   };
 
@@ -351,8 +500,11 @@
     return out;
   };
 
-  const addSpool = async () => {
-    if (!linkKey) return say(t('openprinttag.mat.noKey'), true);
+  const addSpool = async (): Promise<number | undefined> => {
+    if (!linkKey) {
+      say(t('openprinttag.mat.noKey'), true);
+      return undefined;
+    }
     try {
       let uuid = typeof main.material_uuid === 'string' ? main.material_uuid : '';
       if (!uuid) uuid = (await api.uuids(main)).uuids.material_uuid ?? '';
@@ -374,14 +526,47 @@
       if (remaining !== undefined) draft.remaining_weight_g = Math.max(0, remaining);
       const added = await api.addSpool(draft);
       const id = added.ids[0];
-      if (id === undefined) return;
+      if (id === undefined) return undefined;
       await api.putLink(linkKey, id);
       say(t('openprinttag.mat.added', { id }));
       loadMaterials();
+      return id;
+    } catch (thrown) {
+      failed(thrown);
+      return undefined;
+    }
+  };
+
+  // ---------------------------------------------------------- printer slot --
+  const toolLabel = (tool: Tool) => {
+    const n = Number(tool.id.split('.')[1] ?? tool.id.split('.')[0]) + 1;
+    const what = tool.assignment?.material_name || tool.assignment?.abbreviation || tool.reported?.abbreviation;
+    return `${tool.kind === 'slot' ? t('openprinttag.slot.slot') : t('openprinttag.slot.tool')} ${n}${what ? ` · ${what}` : ''}`;
+  };
+  const reasonText = (reason: string) => {
+    const k = `openprinttag.slot.reason.${reason}`;
+    const v = t(k);
+    return v === k ? reason : v;
+  };
+  const slotTool = $derived(tools.find((x) => x.id === slot));
+  const target = $derived(linked?.spool_id ?? (pickSpool ? Number(pickSpool) : undefined));
+
+  // Puts the spool on the chosen slot, then moves on to the next free one.
+  const assignTo = async (spoolId: number | undefined) => {
+    if (spoolId === undefined || !printerId || !slot) return;
+    try {
+      await api.assignTool(printerId, slot, spoolId);
+      const printer = printers.find((p) => p.id === printerId);
+      say(t('openprinttag.slot.done', { id: spoolId, slot: toolLabel(slotTool ?? { id: slot, kind: 'slot', assignment: null, reported: null, assign: '' }), printer: printer?.name ?? '' }));
+      const at = tools.findIndex((x) => x.id === slot);
+      const next = tools.slice(at + 1).find((x) => !x.assign);
+      await loadTools(printerId);
+      slot = next?.id ?? '';
     } catch (thrown) {
       failed(thrown);
     }
   };
+  const addAndAssign = async () => assignTo(await addSpool());
 
   const linkTo = async () => {
     if (!linkKey || !pickSpool) return say(t('openprinttag.mat.noKey'), true);
@@ -401,6 +586,20 @@
     } catch (thrown) {
       failed(thrown);
     }
+  };
+
+  // Materials counts the filament a spool on a printer slot uses. This takes
+  // that weight left over to the tag: consumed = full weight - weight left.
+  const pullRemaining = async (write: boolean) => {
+    const full = (main.actual_netto_full_weight ?? main.nominal_netto_full_weight ?? linkedSpool?.full_weight_g) as
+      | number
+      | undefined;
+    const left = linkedSpool?.remaining_weight_g;
+    if (full === undefined || left === undefined) return say(t('openprinttag.mat.pullNone'), true);
+    aux = { ...aux, consumed_weight: Math.max(0, Math.round((full - left) * 10) / 10) };
+    changed();
+    if (write) await writeTag();
+    else say(t('openprinttag.mat.pulled', { weight: left }));
   };
 
   const syncRemaining = async () => {
@@ -468,10 +667,12 @@
       <!-- connection -->
       <Card>
         <CardHeader>
-          <CardTitle class="flex items-center justify-between gap-2">
+          <CardTitle class="flex flex-wrap items-center justify-between gap-2">
             {t('openprinttag.conn.title')}
             {#if st?.connected}
-              <Badge variant="success">{t('openprinttag.conn.connected', { transport: st.transport ?? '' })}</Badge>
+              <Badge variant="success" class="max-w-full min-w-0 truncate" title={t('openprinttag.conn.connected', { transport: st.transport ?? '' })}
+                >{t('openprinttag.conn.connected', { transport: st.transport ?? '' })}</Badge
+              >
             {:else}
               <Badge variant="outline">{t('openprinttag.conn.disconnected')}</Badge>
             {/if}
@@ -602,7 +803,14 @@
                 <p>{t('openprinttag.mat.linked', { id: linked.spool_id })}
                   {#if linkedSpool}<span class="text-muted-foreground"> · {linkedSpool.brand_name} {linkedSpool.material_name} · {linkedSpool.remaining_weight_g ?? '?'} g</span>{/if}
                 </p>
+                {#if linkedSpool}
+                  <p class="text-xs text-muted-foreground">
+                    {t('openprinttag.mat.compare', { tag: remaining ?? '?', materials: linkedSpool.remaining_weight_g ?? '?' })}
+                  </p>
+                {/if}
                 <Button size="sm" disabled={remaining === undefined} onclick={syncRemaining}>{t('openprinttag.mat.sync')}</Button>
+                <Button size="sm" disabled={linkedSpool?.remaining_weight_g === undefined} onclick={() => pullRemaining(false)}>{t('openprinttag.mat.pull')}</Button>
+                <Button size="sm" variant="secondary" disabled={linkedSpool?.remaining_weight_g === undefined || busy} onclick={() => pullRemaining(true)}>{t('openprinttag.mat.pullWrite')}</Button>
                 <Button size="sm" variant="secondary" onclick={unlink}>{t('openprinttag.mat.unlink')}</Button>
               {:else}
                 <p class="text-xs text-muted-foreground">{t('openprinttag.mat.notLinked')}</p>
@@ -621,6 +829,31 @@
                 <Button size="sm" variant="secondary" disabled={!pickSpool || !linkKey} onclick={linkTo}>{t('openprinttag.mat.link')}</Button>
               {/if}
             </div>
+
+            {#if printers.length}
+              <div class="mt-2 flex flex-col gap-2 border-t pt-3">
+                <div class="text-xs font-medium text-muted-foreground">{t('openprinttag.slot.title')}</div>
+                <select class="h-9 rounded-md border border-input bg-background px-2 text-sm" bind:value={printerId}>
+                  {#each printers as p (p.id)}
+                    <option value={p.id}>{p.name}{p.state ? ` (${p.state})` : ''}</option>
+                  {/each}
+                </select>
+                <select class="h-9 rounded-md border border-input bg-background px-2 text-sm" bind:value={slot}>
+                  <option value="">{t('openprinttag.slot.pick')}</option>
+                  {#each tools as tool (tool.id)}
+                    <option value={tool.id} disabled={!!tool.assign}>{toolLabel(tool)}{tool.assign ? ` – ${reasonText(tool.assign)}` : ''}</option>
+                  {/each}
+                </select>
+                <Button size="sm" disabled={target === undefined || !slot || !!slotTool?.assign} onclick={() => assignTo(target)}>
+                  {t('openprinttag.slot.assign')}
+                </Button>
+                {#if st?.tag && !linked}
+                  <Button size="sm" variant="secondary" disabled={!linkKey || !slot || !!slotTool?.assign} onclick={addAndAssign}>
+                    {t('openprinttag.slot.addAssign')}
+                  </Button>
+                {/if}
+              </div>
+            {/if}
           {/if}
         </CardContent>
       </Card>
@@ -671,7 +904,13 @@
             </CardHeader>
             <CardContent class="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-x-4 gap-y-3">
               {#each defs as def (def.name)}
-                <FieldInput {def} values={main} categories={schema.tag_categories} onchange={changed} />
+                <FieldInput
+                  {def}
+                  values={main}
+                  categories={schema.tag_categories}
+                  onchange={edited}
+                  suggestions={def.name === 'brand_name' ? brandOptions : def.name === 'material_name' ? nameOptions : undefined}
+                />
               {/each}
             </CardContent>
           </Card>
