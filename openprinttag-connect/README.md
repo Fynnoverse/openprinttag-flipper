@@ -440,11 +440,21 @@ Veröffentlicht wird nur über GitHub Actions (`.github/workflows/release.yml` i
 baut die Erweiterung aus dem Quellcode, signiert sie und lädt sie hoch. Einmalig einrichten:
 
 1. Repository `Fynnoverse/openprinttag-flipper` muss **öffentlich** sein.
-2. Repository-Einstellungen → Environments → `release` anlegen, nur Tags `v*` zulassen (am besten mit
+2. Repository-Einstellungen → Environments → `release` anlegen, unter *Deployment branches* nur `main` zulassen (am besten mit
    Pflicht-Freigabe). Darin das Secret `PRUSA_CONNECT_EXTENSION_SIGNING_KEY` mit dem Inhalt der
    `private_key.pem` (der öffentliche Schlüssel steht im Marketplace unter *Signing keys*).
 3. Marketplace → *Trusted publishing*: Erweiterungs-ID `com.github.aux.fynnoverse.openprinttag-connect`,
    Repository `Fynnoverse/openprinttag-flipper`, Workflow `release.yml`, Environment `release`.
 
-Neue Version: `version` in `module.yaml` erhöhen, `CHANGELOG.md` ergänzen, committen und ein GitHub-Release
-mit dem Tag `v<version>` veröffentlichen (Pre-Release = Beta-Kanal).
+Neue Version, immer über den Branch `rc` (Release Candidate):
+
+1. In `rc`: `version` in `module.yaml` erhöhen und den Abschnitt `## <version>` im `CHANGELOG.md` ergänzen.
+   Jeder Push auf `rc` und jeder Pull Request nach `main` prüft das und baut die Erweiterung probeweise
+   (`.github/workflows/rc.yml`), veröffentlicht aber nichts.
+2. Pull Request von `rc` nach `main` öffnen und mergen. Nur so wird veröffentlicht: der Merge startet
+   `release.yml`, das die Erweiterung im Marketplace veröffentlicht und danach den Tag `v<version>` samt
+   GitHub-Release (Notizen aus dem CHANGELOG) anlegt. Eine Version mit `-` (z. B. `0.2.0-beta.1`) wird ein
+   Pre-Release im Beta-Kanal.
+3. Kein anderer Branch kann veröffentlichen: die Umgebung `release` lässt nur `main` zu. In den
+   Branch-Regeln für `main` den Check `only-from-rc` als Pflicht setzen, dann nimmt `main` nur Pull Requests
+   von `rc` an.
