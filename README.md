@@ -6,6 +6,15 @@
 
 ## English
 
+> [!IMPORTANT]
+> **Help wanted: other NFC readers.** The PC app and the Connect extension should also work with readers other than
+> a Flipper Zero: home-built ones (ESP32 + PN5180, ST25R3916, ...) and USB PC/SC readers. A first, still untested
+> groundwork is in the branch [`external-reader-support`](https://github.com/Fynnoverse/openprinttag-flipper/tree/external-reader-support).
+> The Flipper app stays Flipper-only.
+>
+> **Do you build or own such a reader?** Read the [concept](docs/multi-reader/CONCEPT.md) and tell us about your
+> hardware in an [issue](https://github.com/Fynnoverse/openprinttag-flipper/issues/new?template=reader-support.md).
+
 Read, edit and write Prusa **OpenPrintTag** NFC filament tags with a **Flipper Zero**: on the Flipper
 itself, from a PC, or from **Prusa Connect** on a Raspberry Pi.
 
@@ -77,6 +86,15 @@ Flipper Zero is a trademark of Flipper Devices Inc.
 ---
 
 ## Deutsch
+
+> [!IMPORTANT]
+> **Mithelfer gesucht: weitere NFC-Leser.** PC-App und Connect-Erweiterung sollen auch mit anderen Lesern als dem
+> Flipper Zero laufen: Eigenbauten (ESP32 + PN5180, ST25R3916, ...) und USB-PC/SC-Leser. Eine erste, noch ungetestete
+> Grundlage liegt im Branch [`external-reader-support`](https://github.com/Fynnoverse/openprinttag-flipper/tree/external-reader-support).
+> Die Flipper-App bleibt nur für den Flipper.
+>
+> **Du baust oder besitzt so einen Leser?** Lies das [Konzept](docs/multi-reader/CONCEPT.md) und erzähl uns in einem
+> [Issue](https://github.com/Fynnoverse/openprinttag-flipper/issues/new?template=reader-support.md) von deiner Hardware.
 
 Prusa-**OpenPrintTag**-NFC-Tags auf Filamentspulen lesen, bearbeiten und schreiben – mit einem
 **Flipper Zero**: direkt auf dem Flipper, vom PC aus oder in **Prusa Connect** auf einem Raspberry Pi.
