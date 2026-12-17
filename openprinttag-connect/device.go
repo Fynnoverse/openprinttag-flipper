@@ -17,6 +17,8 @@ type device interface {
 	ReadTag(ctx context.Context) (*tagState, error)
 	WriteTag(ctx context.Context, image, uid []byte) (gotUID []byte, written int, message string, err error)
 	Cancel()
+	// Reject tells the Flipper that a request made on it cannot be done now.
+	Reject(text string)
 	Close()
 }
 
@@ -67,7 +69,7 @@ func (s *server) setAccess(access accessChecker) {
 
 // openDevice connects over kind ("usb" or "ble"), starts the app and calls
 // gone once when the link drops.
-func openDevice(ctx context.Context, kind, addr, appPath string, status func(string), gone func()) (device, error) {
+func openDevice(ctx context.Context, kind, addr, appPath string, status func(string), request func(kind string), gone func()) (device, error) {
 	var (
 		tr  flipper.Transport
 		err error
@@ -82,6 +84,7 @@ func openDevice(ctx context.Context, kind, addr, appPath string, status func(str
 	}
 	rpc := flipper.NewRPC(tr)
 	dev := flipper.NewDevice(rpc, status)
+	dev.OnRequest = request
 	version, err := dev.StartApp(ctx, appPath)
 	if errors.Is(err, flipper.ErrAppRunning) {
 		// Usually our own app, left open when Connect stopped without closing it.
@@ -139,6 +142,12 @@ func (f *flipperDevice) Cancel() {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	f.dev.Cancel(ctx)
+}
+
+func (f *flipperDevice) Reject(text string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	f.dev.Reject(ctx, text)
 }
 
 func (f *flipperDevice) Close() {

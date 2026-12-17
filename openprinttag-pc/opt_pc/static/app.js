@@ -15,6 +15,26 @@ const STR = {
     notConnected: "Not connected",
     connectedVia: "Connected · {t}",
     connection: "Connection",
+    bridge: "Prusa Connect bridge",
+    bridgeHint: "Link to a Prusa Connect server with the OpenPrintTag extension. The Flipper then does not have to be at the printer: Connect can use this Flipper, and tags go both ways.",
+    bridgeUrl: "Module address",
+    bridgeToken: "API token (operate)",
+    bridgeKey: "Bridge key (set in the module's options)",
+    bridgeShare: "Let Connect use this Flipper",
+    bridgeLink: "Link",
+    bridgeServer: "Server",
+    bridgeState: "State",
+    bridgeLinkedOnly: "linked",
+    bridgeSharing: "Connect uses this Flipper",
+    bridgeInsecure: "The address is not https: the token travels unencrypted. Use it only in a network you trust.",
+    bridgeStart: "Let Connect use this Flipper",
+    bridgeStop: "Stop sharing the Flipper",
+    bridgePush: "Send tag to Connect",
+    bridgePull: "Get tag from Connect",
+    bridgeUnlink: "Unlink",
+    bridgeLinked: "Linked to Connect",
+    bridgeSent: "Tag sent to Connect",
+    bridgeGot: "Tag taken from Connect",
     comPort: "COM port",
     reloadPorts: "Reload ports",
     device: "Device",
@@ -58,6 +78,8 @@ const STR = {
     confirmUuid: "The instance UUID belongs to the tag that was read. When copying to another tag it should be removed.\n\nWrite with this UUID anyway?",
     holdSame: "Hold the same tag (UID {uid}) to the Flipper.",
     holdTarget: "Hold the target tag against the back of the Flipper.",
+    rejectNoData: "No tag data on the PC. Read or load a tag first.",
+    rejectBusy: "PC is busy. Try again.",
     written: "Written",
     writeFailed: "Write failed:\n{e}",
     confirmDiscard: "Discard current data?",
@@ -110,6 +132,26 @@ const STR = {
     notConnected: "Nicht verbunden",
     connectedVia: "Verbunden · {t}",
     connection: "Verbindung",
+    bridge: "Prusa-Connect-Bridge",
+    bridgeHint: "Mit einem Prusa-Connect-Server mit der OpenPrintTag-Erweiterung verbinden. Der Flipper muss dann nicht am Drucker sein: Connect kann diesen Flipper nutzen, und Tags gehen in beide Richtungen.",
+    bridgeUrl: "Modul-Adresse",
+    bridgeToken: "API-Token (operate)",
+    bridgeKey: "Bridge-Schlüssel (in den Modul-Optionen gesetzt)",
+    bridgeShare: "Connect diesen Flipper nutzen lassen",
+    bridgeLink: "Verbinden",
+    bridgeServer: "Server",
+    bridgeState: "Status",
+    bridgeLinkedOnly: "verbunden",
+    bridgeSharing: "Connect nutzt diesen Flipper",
+    bridgeInsecure: "Die Adresse ist nicht https: Das Token wird unverschlüsselt übertragen. Nur in einem vertrauenswürdigen Netz verwenden.",
+    bridgeStart: "Connect diesen Flipper nutzen lassen",
+    bridgeStop: "Flipper nicht mehr teilen",
+    bridgePush: "Tag an Connect senden",
+    bridgePull: "Tag von Connect holen",
+    bridgeUnlink: "Trennen",
+    bridgeLinked: "Mit Connect verbunden",
+    bridgeSent: "Tag an Connect gesendet",
+    bridgeGot: "Tag von Connect übernommen",
     comPort: "COM-Port",
     reloadPorts: "Ports neu laden",
     device: "Gerät",
@@ -153,6 +195,8 @@ const STR = {
     confirmUuid: "Die Instance UUID gehört zum gelesenen Tag. Beim Kopieren auf einen anderen Tag sollte sie entfernt werden.\n\nTrotzdem mit dieser UUID schreiben?",
     holdSame: "Denselben Tag (UID {uid}) an den Flipper halten.",
     holdTarget: "Den Ziel-Tag an die Rückseite des Flippers halten.",
+    rejectNoData: "Keine Tag-Daten am PC. Erst Tag lesen oder laden.",
+    rejectBusy: "PC ist beschaeftigt. Nochmal versuchen.",
     written: "Geschrieben",
     writeFailed: "Schreiben fehlgeschlagen:\n{e}",
     confirmDiscard: "Aktuelle Daten verwerfen?",
@@ -429,10 +473,54 @@ function setConnected(c, transport) {
   $("#write").disabled = !c || !tag;
 }
 
+// ---------------------------------------------------------------- bridge --
+let bridgeInfo = null;
+
+function renderBridge(b) {
+  bridgeInfo = b || null;
+  const linked = !!(b && b.linked);
+  $("#bridge-form").hidden = linked;
+  $("#bridge-on").hidden = !linked;
+  if (!linked) return;
+  let host = b.url;
+  try { host = new URL(b.url).host; } catch (e) { /* show as is */ }
+  $("#bridge-host").textContent = host;
+  setT($("#bridge-state"), b.sharing ? "bridgeSharing" : "bridgeLinkedOnly");
+  $("#bridge-warn").hidden = !b.insecure;
+  $("#bridge-err").hidden = !b.error;
+  $("#bridge-err").textContent = b.error || "";
+  const toggle = $("#bridge-toggle");
+  setT(toggle, b.sharing ? "bridgeStop" : "bridgeStart");
+  toggle.disabled = !b.sharing && !connected;
+  $("#bridge-push").disabled = !tag;
+}
+
+async function bridgeCall(path, body, okText) {
+  try {
+    const r = await api(path, { body: body || {} });
+    renderBridge(r.bridge);
+    if (okText) toast(t(okText));
+    return r;
+  } catch (e) { toast(e.message, true); }
+}
+
+async function bridgeLink() {
+  const body = { url: $("#bridge-url").value, token: $("#bridge-token").value, key: $("#bridge-key").value, share: $("#bridge-share").checked && connected };
+  const r = await bridgeCall("/api/bridge/link", body, "bridgeLinked");
+  if (r) { $("#bridge-token").value = ""; $("#bridge-key").value = ""; }
+}
+
+async function bridgePull() {
+  const r = await bridgeCall("/api/bridge/pull", {}, "bridgeGot");
+  if (r && r.tag) showTag(r.tag);
+}
+
 async function refreshStatus() {
   try {
     const s = await api("/api/status");
     setConnected(s.connected, s.transport);
+    renderBridge(s.bridge);
+    handleFlipperRequest(s.flipper_request);
     return s;
   } catch (e) { setConnected(false); }
 }
@@ -458,10 +546,23 @@ async function readTag() {
   overlay(false);
 }
 
-async function writeTag() {
+// "Read tag" / "Write tag" picked on the Flipper itself (a write was already
+// confirmed there). Each request is handled once.
+let lastFlipperRequest = 0;
+async function handleFlipperRequest(req) {
+  if (!req || req.id === lastFlipperRequest) return;
+  lastFlipperRequest = req.id;
+  const reject = (text) => api("/api/reject", { body: { text } }).catch(() => {});
+  if (!$("#overlay").hidden) return reject(t("rejectBusy"));
+  if (req.kind === "read") return readTag();
+  if (!tag) return reject(t("rejectNoData"));
+  return writeTag(true);
+}
+
+async function writeTag(confirmedOnFlipper = false) {
   const data = collect();
   const same = $("#same-tag").checked;
-  if (!same && data.main.instance_uuid && tag && tag.source === "tag") {
+  if (!confirmedOnFlipper && !same && data.main.instance_uuid && tag && tag.source === "tag") {
     if (!confirm(t("confirmUuid"))) return;
   }
   const uid = same && tag && tag.uid;
@@ -939,8 +1040,13 @@ async function init() {
   $("#ble-scan").onclick = bleScan;
   $("#connect").onclick = connect;
   $("#disconnect").onclick = disconnect;
+  $("#bridge-link").onclick = bridgeLink;
+  $("#bridge-toggle").onclick = () => bridgeCall("/api/bridge/share", { on: !(bridgeInfo && bridgeInfo.sharing) });
+  $("#bridge-push").onclick = () => bridgeCall("/api/bridge/push", {}, "bridgeSent");
+  $("#bridge-pull").onclick = bridgePull;
+  $("#bridge-unlink").onclick = () => bridgeCall("/api/bridge/unlink");
   $("#read").onclick = readTag;
-  $("#write").onclick = writeTag;
+  $("#write").onclick = () => writeTag();
   $("#new").onclick = newData;
   $("#import").onchange = (e) => { if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ""; };
   $("#export-bin").onclick = () => exportFile("bin");
@@ -955,6 +1061,6 @@ async function init() {
   setInterval(async () => {
     const st = await refreshStatus();
     if (st && !$("#overlay").hidden && st.device_status) $("#ov-text").textContent = st.device_status;
-  }, 3000);
+  }, 1000);
 }
 init();

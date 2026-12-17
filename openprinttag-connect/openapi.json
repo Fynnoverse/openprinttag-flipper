@@ -285,6 +285,39 @@
         }
       }
     },
+    "/reject": {
+      "post": {
+        "operationId": "reject-request",
+        "summary": "Refuse a read or write picked on the Flipper",
+        "description": "Refuse a read or write picked on the Flipper. The state.",
+        "responses": {
+          "200": {
+            "description": "The state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "The state.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "text, shown on the Flipper.",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
     "/new": {
       "post": {
         "operationId": "new-data",
@@ -398,6 +431,270 @@
               "schema": {
                 "type": "object",
                 "description": "main fields.",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bridge/check": {
+      "post": {
+        "operationId": "bridge-check",
+        "summary": "Check the caller and the bridge key",
+        "description": "Check the caller and the bridge key. Nothing.",
+        "responses": {
+          "200": {
+            "description": "Nothing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Nothing.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "key, the bridge key.",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bridge/attach": {
+      "post": {
+        "operationId": "bridge-attach",
+        "summary": "Attach a Flipper on another computer",
+        "description": "Attach a Flipper on another computer. The session and the poll time.",
+        "responses": {
+          "200": {
+            "description": "The session and the poll time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "The session and the poll time.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "key, the bridge key; name and app_version of the Flipper app.",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bridge/next": {
+      "post": {
+        "operationId": "bridge-next",
+        "summary": "Wait for the next command for the attached Flipper",
+        "description": "Wait for the next command for the attached Flipper. A command or none.",
+        "responses": {
+          "200": {
+            "description": "A command or none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "A command or none.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "key, the bridge key; session.",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bridge/result": {
+      "post": {
+        "operationId": "bridge-result",
+        "summary": "Answer a read or write command",
+        "description": "Answer a read or write command. Nothing.",
+        "responses": {
+          "200": {
+            "description": "Nothing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Nothing.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "key, the bridge key; session, id, ok, error, memory, uid, block_count, block_size, written, message.",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bridge/event": {
+      "post": {
+        "operationId": "bridge-event",
+        "summary": "Report what the attached Flipper said",
+        "description": "Report what the attached Flipper said. Nothing.",
+        "responses": {
+          "200": {
+            "description": "Nothing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Nothing.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "key, the bridge key; session, status, request.",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bridge/detach": {
+      "post": {
+        "operationId": "bridge-detach",
+        "summary": "Let go of the bridge",
+        "description": "Let go of the bridge. Nothing.",
+        "responses": {
+          "200": {
+            "description": "Nothing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Nothing.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "session.",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bridge/tag": {
+      "post": {
+        "operationId": "bridge-tag-put",
+        "summary": "Put a tag into the editor",
+        "description": "Put a tag into the editor. The state.",
+        "responses": {
+          "200": {
+            "description": "The state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "The state.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "key, data, uid, block_count, block_size.",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bridge/pull": {
+      "post": {
+        "operationId": "bridge-tag-get",
+        "summary": "Take the editor's tag",
+        "description": "Take the editor's tag. data, uid and the layout.",
+        "responses": {
+          "200": {
+            "description": "data, uid and the layout.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "data, uid and the layout.",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "key, the bridge key.",
                 "additionalProperties": true
               }
             }

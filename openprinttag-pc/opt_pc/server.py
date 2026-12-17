@@ -10,12 +10,15 @@ import argparse
 import asyncio
 import json
 import logging
+import os
+import time
 import webbrowser
 from pathlib import Path
 
 from aiohttp import web
 
 from . import codec, i18n
+from .bridge import Bridge, BridgeError
 from .flipper import (
     DEFAULT_APP_PATH,
     BleTransport,
@@ -28,6 +31,7 @@ from .flipper import (
 
 log = logging.getLogger("opt_pc")
 STATIC = Path(__file__).resolve().parent / "static"
+REQUEST_TTL = 8.0  # seconds; the Flipper gives up after 10
 
 
 class State:
@@ -43,6 +47,16 @@ class State:
         self.block_count = 80
         self.block_size = 4
         self.source = None  # "tag", "file", "new"
+        # last read/write picked on the Flipper itself; the page runs it
+        self.request_id = 0
+        self.request_kind: str | None = None
+        self.request_at = 0.0
+
+    def flipper_request(self) -> dict | None:
+        """The request from the Flipper while it still waits for an answer."""
+        if self.request_kind and time.monotonic() - self.request_at < REQUEST_TTL:
+            return {"id": self.request_id, "kind": self.request_kind}
+        return None
 
     def connected(self) -> bool:
         return bool(self.rpc and self.rpc.connected and self.device)
@@ -65,6 +79,7 @@ class State:
 
 
 S = State()
+BRIDGE = Bridge()
 
 
 def ok(**kw):
@@ -118,7 +133,7 @@ def guarded(fn):
     async def wrapper(request):
         try:
             return await fn(request)
-        except (DeviceError, RpcError, codec.EncodeError, ConnectionError, ValueError) as e:
+        except (DeviceError, RpcError, codec.EncodeError, ConnectionError, ValueError, BridgeError) as e:
             return err(e, request=request)
         except asyncio.TimeoutError:
             return err(i18n.Msg("timeout"), request=request)
@@ -133,6 +148,7 @@ def guarded(fn):
 
 
 async def _disconnect():
+    await BRIDGE.unshare()
     if S.device:
         await S.device.stop_app()
     if S.rpc:
@@ -150,6 +166,8 @@ async def api_status(request):
         app_version=S.app_version,
         device_status=i18n.render(S.last_status, lang_of(request)),
         busy=bool(S.device and S.device.busy.locked()),
+        flipper_request=S.flipper_request(),
+        bridge=BRIDGE.info(),
         tag=S.tag_info(),
     )
 
@@ -190,15 +208,26 @@ async def api_connect(request):
         def status(s):
             S.last_status = s
 
-        device = OptDevice(rpc, status)
-        version = await device.start_app(body.get("app_path") or DEFAULT_APP_PATH)
+        def request(kind):
+            S.request_id += 1
+            S.request_kind = kind
+            S.request_at = time.monotonic()
+
+        device = OptDevice(rpc, status, request)
+        try:
+            version = await device.start_app(body.get("app_path") or DEFAULT_APP_PATH)
+        except Exception:
+            device.close()
+            raise
     except Exception:
         await rpc.close()
         raise
+    S.request_kind = None
 
     def on_disconnect():
         S.device = None
         S.last_status = i18n.Msg("st_disconnected")
+        asyncio.ensure_future(BRIDGE.unshare())
 
     rpc.on_disconnect = on_disconnect
     S.rpc, S.device = rpc, device
@@ -266,6 +295,15 @@ async def api_write(request):
 
 
 @guarded
+async def api_reject(request):
+    """The page cannot do what the Flipper asked (no data, busy): tell the Flipper."""
+    body = await request.json()
+    if S.device:
+        await S.device.reject(str(body.get("text") or "")[:60])
+    return ok()
+
+
+@guarded
 async def api_cancel(request):
     if S.device:
         await S.device.cancel()
@@ -324,12 +362,61 @@ async def api_schema(request):
     return ok(schema=codec.schema())
 
 
+# ------------------------------------------------------------------ bridge --
+
+
+@guarded
+async def api_bridge_link(request):
+    """Link to a Connect server; with share=true its page may use this Flipper."""
+    body = await request.json()
+    await BRIDGE.link(str(body.get("url") or ""), str(body.get("token") or ""), str(body.get("key") or ""))
+    if body.get("share"):
+        await BRIDGE.share(_need_device())
+    return ok(bridge=BRIDGE.info())
+
+
+@guarded
+async def api_bridge_share(request):
+    body = await request.json()
+    if body.get("on"):
+        await BRIDGE.share(_need_device())
+    else:
+        await BRIDGE.unshare()
+    return ok(bridge=BRIDGE.info())
+
+
+@guarded
+async def api_bridge_unlink(request):
+    await BRIDGE.unlink()
+    return ok(bridge=BRIDGE.info())
+
+
+@guarded
+async def api_bridge_push(request):
+    """Send this page's tag into Connect's editor."""
+    if S.image is None:
+        raise ValueError("There is no tag data to send yet: read a tag or load a file first.")
+    await BRIDGE.push(S.image, S.uid, S.block_count, S.block_size)
+    return ok(bridge=BRIDGE.info())
+
+
+@guarded
+async def api_bridge_pull(request):
+    """Take the tag of Connect's editor into this page."""
+    t = await BRIDGE.pull()
+    S.image, S.uid = t["image"], t["uid"]
+    S.block_count, S.block_size = t["block_count"], t["block_size"]
+    S.source = "file"
+    return ok(tag=S.tag_info(), bridge=BRIDGE.info())
+
+
 async def index(request):
     return web.FileResponse(STATIC / "index.html")
 
 
 async def on_shutdown(app):
     await _disconnect()
+    await BRIDGE.close()
 
 
 def make_app() -> web.Application:
@@ -346,11 +433,17 @@ def make_app() -> web.Application:
     r.add_post("/api/read", api_read)
     r.add_post("/api/write", api_write)
     r.add_post("/api/cancel", api_cancel)
+    r.add_post("/api/reject", api_reject)
     r.add_post("/api/preview", api_preview)
     r.add_post("/api/new", api_new)
     r.add_post("/api/import", api_import)
     r.add_post("/api/export", api_export)
     r.add_post("/api/uuids", api_uuids)
+    r.add_post("/api/bridge/link", api_bridge_link)
+    r.add_post("/api/bridge/share", api_bridge_share)
+    r.add_post("/api/bridge/unlink", api_bridge_unlink)
+    r.add_post("/api/bridge/push", api_bridge_push)
+    r.add_post("/api/bridge/pull", api_bridge_pull)
     app.on_shutdown.append(on_shutdown)
     return app
 
@@ -358,10 +451,16 @@ def make_app() -> web.Application:
 def main():
     ap = argparse.ArgumentParser(description="OpenPrintTag PC – Flipper Zero als NFC-Leser/-Schreiber")
     ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--bridge-url", help="module address on the Connect server (token and bridge key come from OPT_BRIDGE_TOKEN and OPT_BRIDGE_KEY)")
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("-v", "--verbose", action="store_true")
     a = ap.parse_args()
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    if a.bridge_url:
+        try:
+            BRIDGE.preset(a.bridge_url, os.environ.get("OPT_BRIDGE_TOKEN", ""), os.environ.get("OPT_BRIDGE_KEY", ""))
+        except BridgeError as e:
+            ap.error(str(e))
     url = f"http://127.0.0.1:{a.port}/"
     if not a.no_browser:
         asyncio.get_event_loop_policy()

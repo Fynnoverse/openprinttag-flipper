@@ -57,6 +57,34 @@
       </div>
     </section>
 
+    <section class="card" id="bridge-card">
+      <h2 data-i18n="bridge">Prusa Connect bridge</h2>
+      <p class="hint" data-i18n="bridgeHint">Link to a Prusa Connect server with the OpenPrintTag extension. The Flipper then does not have to be at the printer: Connect can use this Flipper, and tags go both ways.</p>
+      <div id="bridge-form">
+        <label class="lbl" for="bridge-url" data-i18n="bridgeUrl">Module address</label>
+        <input id="bridge-url" placeholder="https://connect.local/api/v1/modules/…" spellcheck="false" autocomplete="off">
+        <label class="lbl" for="bridge-token" data-i18n="bridgeToken">API token (operate)</label>
+        <input id="bridge-token" type="password" placeholder="pcl_…" autocomplete="off">
+        <label class="lbl" for="bridge-key" data-i18n="bridgeKey">Bridge key</label>
+        <input id="bridge-key" type="password" autocomplete="off">
+        <label class="check"><input type="checkbox" id="bridge-share" checked> <span data-i18n="bridgeShare">Let Connect use this Flipper</span></label>
+        <div class="row gap"><button type="button" class="btn primary" id="bridge-link" data-i18n="bridgeLink">Link</button></div>
+      </div>
+      <div id="bridge-on" hidden>
+        <dl class="kv"><dt data-i18n="bridgeServer">Server</dt><dd id="bridge-host" class="mono"></dd><dt data-i18n="bridgeState">State</dt><dd id="bridge-state"></dd></dl>
+        <p class="hint" id="bridge-warn" hidden data-i18n="bridgeInsecure">The address is not https: the token travels unencrypted. Use it only in a network you trust.</p>
+        <p class="hint" id="bridge-err" hidden></p>
+        <div class="stack">
+          <button type="button" class="btn ghost" id="bridge-toggle"></button>
+          <div class="row gap">
+            <button type="button" class="btn ghost" id="bridge-push" data-i18n="bridgePush">Send tag to Connect</button>
+            <button type="button" class="btn ghost" id="bridge-pull" data-i18n="bridgePull">Get tag from Connect</button>
+          </div>
+          <button type="button" class="btn ghost" id="bridge-unlink" data-i18n="bridgeUnlink">Unlink</button>
+        </div>
+      </div>
+    </section>
+
     <section class="card">
       <h2 data-i18n="tag">Tag</h2>
       <div class="stack">

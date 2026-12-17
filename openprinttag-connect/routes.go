@@ -26,6 +26,7 @@ import (
 // requests hang, so nothing below blocks a request on the Flipper for long.
 const (
 	tagTimeout     = 30 * time.Second
+	requestTTL     = 8 * time.Second // the Flipper gives up waiting after 10
 	connectTimeout = 25 * time.Second
 	pairTimeout    = 90 * time.Second
 )
@@ -127,6 +128,9 @@ type server struct {
 	tag      *tagState
 	links    linkFile
 	closed   bool
+	reqID    int         // last read/write picked on the Flipper itself
+	reqKind  string      // "read" or "write"
+	reqAt    time.Time   // when it was picked
 	pinWant  bool        // a pairing waits for the PIN the Flipper shows
 	pinCh    chan uint32 // where POST /ble/pin delivers it
 	access   accessChecker
@@ -145,6 +149,9 @@ func (s *server) configure(set Settings, dataDir string) {
 		set.AppPath = defaultAppPath
 	}
 	s.mu.Lock()
+	if set.BridgeKey != "" && len(set.BridgeKey) < minBridgeKey {
+		fmt.Fprintf(os.Stderr, "openprinttag: bridge_key is shorter than %d characters; the bridge stays off\n", minBridgeKey)
+	}
 	s.settings = set
 	s.dataDir = dataDir
 	s.loadLinksLocked()
@@ -338,6 +345,12 @@ func (s *server) connect(target string) error {
 		s.mu.Lock()
 		s.status = status
 		s.mu.Unlock()
+	}, func(kind string) {
+		s.mu.Lock()
+		s.reqID++
+		s.reqKind = kind
+		s.reqAt = time.Now()
+		s.mu.Unlock()
 	}, func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -420,6 +433,9 @@ func (s *server) stateView() map[string]any {
 		"can_pair":   flipper.CanPair,
 		"pin_wanted": s.pinWant,
 	}
+	if s.reqKind != "" && time.Since(s.reqAt) < requestTTL {
+		st["flipper_request"] = map[string]any{"id": s.reqID, "kind": s.reqKind}
+	}
 	if s.dev != nil {
 		st["transport"] = s.dev.Name()
 		st["app_version"] = s.dev.AppVersion()
@@ -449,6 +465,7 @@ type fields struct {
 	Data        string         `json:"data"`
 	SpoolID     int64          `json:"spool_id"`
 	PIN         string         `json:"pin"`
+	Text        string         `json:"text"`
 }
 
 func readBody(r *http.Request) (fields, *fault.Fault) {
@@ -743,6 +760,21 @@ func (s *server) routes() http.Handler {
 		return state(w)
 	})
 
+	// The page cannot do what the Flipper asked (no data, busy): tell the Flipper.
+	handle("POST /reject", actionOperate, func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+		f, bad := readBody(r)
+		if bad != nil {
+			return bad
+		}
+		s.mu.Lock()
+		dev := s.dev
+		s.mu.Unlock()
+		if dev != nil {
+			dev.Reject(f.Text)
+		}
+		return state(w)
+	})
+
 	handle("POST /cancel", actionOperate, func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
 		s.mu.Lock()
 		stop := s.jobStop
@@ -869,6 +901,134 @@ func (s *server) routes() http.Handler {
 		delete(s.links.Links, strings.ToLower(r.PathValue("key")))
 		_ = s.saveLinksLocked()
 		answer(w, http.StatusOK, map[string]any{})
+		return nil
+	})
+
+	// The bridge: a Flipper on another computer works through these routes
+	// (bridge.go). The PC app calls them; the page does not.
+	// Says whether the caller and the key are accepted; it changes nothing.
+	handle("POST /bridge/check", actionOperate, func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+		if _, bad := s.readBridge(w, r); bad != nil {
+			return bad
+		}
+		answer(w, http.StatusOK, map[string]any{})
+		return nil
+	})
+
+	handle("POST /bridge/attach", actionOperate, func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+		b, bad := s.readBridge(w, r)
+		if bad != nil {
+			return bad
+		}
+		d, err := s.attachBridge(b.Name, b.AppVersion)
+		if err != nil {
+			return DeviceFailed.New("the bridge could not be attached").With(fault.StringParam("reason", err.Error()))
+		}
+		answer(w, http.StatusOK, map[string]any{"session": d.session, "poll_seconds": int(bridgePoll / time.Second)})
+		return nil
+	})
+
+	handle("POST /bridge/next", actionOperate, func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+		b, bad := s.readBridge(w, r)
+		if bad != nil {
+			return bad
+		}
+		d, f := s.needBridge(b.Session)
+		if f != nil {
+			return f
+		}
+		cmd, ok, gone := d.next(r.Context())
+		if gone {
+			return BridgeGone.New("the bridge session ended")
+		}
+		if !ok {
+			answer(w, http.StatusOK, map[string]any{"command": nil})
+			return nil
+		}
+		answer(w, http.StatusOK, map[string]any{"command": cmd})
+		return nil
+	})
+
+	handle("POST /bridge/result", actionOperate, func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+		b, bad := s.readBridge(w, r)
+		if bad != nil {
+			return bad
+		}
+		d, f := s.needBridge(b.Session)
+		if f != nil {
+			return f
+		}
+		b.Error = cleanText(b.Error, maxBridgeText)
+		d.deliver(b.bridgeResult)
+		answer(w, http.StatusOK, map[string]any{})
+		return nil
+	})
+
+	handle("POST /bridge/event", actionOperate, func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+		b, bad := s.readBridge(w, r)
+		if bad != nil {
+			return bad
+		}
+		d, f := s.needBridge(b.Session)
+		if f != nil {
+			return f
+		}
+		d.touch()
+		if b.Status != "" {
+			d.status(cleanText(b.Status, maxBridgeText))
+		}
+		if b.Request == "read" || b.Request == "write" {
+			d.request(b.Request)
+		}
+		answer(w, http.StatusOK, map[string]any{})
+		return nil
+	})
+
+	handle("POST /bridge/detach", actionOperate, func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+		b, bad := s.readBridge(w, r)
+		if bad != nil {
+			return bad
+		}
+		d, f := s.needBridge(b.Session)
+		if f != nil {
+			return f
+		}
+		d.Close()
+		d.gone()
+		answer(w, http.StatusOK, map[string]any{})
+		return nil
+	})
+
+	// The PC sends a tag it holds into the editor, and takes the editor's tag.
+	handle("POST /bridge/tag", actionOperate, func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+		b, bad := s.readBridge(w, r)
+		if bad != nil {
+			return bad
+		}
+		t, f := bridgeTag(b)
+		if f != nil {
+			return f
+		}
+		s.mu.Lock()
+		s.tag = t
+		s.mu.Unlock()
+		return state(w)
+	})
+
+	handle("POST /bridge/pull", actionView, func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+		if _, bad := s.readBridge(w, r); bad != nil {
+			return bad
+		}
+		t := s.currentTag()
+		if t == nil || t.Image == nil {
+			return BadRequest.New("the editor holds no tag data").With(fault.StringParam("reason", "read or import a tag first"))
+		}
+		answer(w, http.StatusOK, map[string]any{
+			"data":        base64.StdEncoding.EncodeToString(t.Image),
+			"uid":         hex.EncodeToString(t.UID),
+			"block_count": t.BlockCount,
+			"block_size":  t.BlockSize,
+		})
 		return nil
 	})
 

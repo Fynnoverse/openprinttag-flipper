@@ -30,6 +30,9 @@ options:
     type: string
     default: ""
     summary: Connection opened when the module starts, such as usb:/dev/ttyACM0 or ble:80:E1:26:xx:xx:xx; empty connects nothing until someone presses Connect.
+  - key: bridge_key
+    type: secret
+    summary: Key of at least 16 characters that OpenPrintTag PC must send besides its API token to use the bridge (a Flipper on another computer). Empty switches the bridge off.
 
 # Every route asks whether the person calling may take its action on this
 # module's kind: view_resource to read, operate_resource to use the Flipper or

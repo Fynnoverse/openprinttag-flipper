@@ -53,6 +53,12 @@ NFC reader/writer. The Flipper must then be attached to the computer that runs t
 Bluetooth range –, so that computer should be a local device near you (a PC, a Raspberry Pi, a mini PC),
 not a remote server.
 
+In PC mode the Flipper shows a menu with **Read tag** and **Write tag**, so you do not have to walk to the
+computer for every tag. Read tag runs the same read as the computer's read button and the tag appears in the
+PC app / Connect page. Write tag first asks "Write tag?" (the default is **No**; Back also means No) and then
+writes the data currently in the editor of the PC app / Connect page. Both need the page open on the computer;
+if nothing answers within 10 seconds the Flipper says so.
+
 ### Notes
 - Password-protected tags (`protect_page_unlockable`): the main region is write protected; writing then aborts with a message. Aux stays writable.
 - When you write data to a *different* tag, `instance_uuid` is removed (it belongs to the UID of the original tag).
@@ -117,6 +123,12 @@ Allein braucht die App nichts weiter. Die [PC-App](../openprinttag-pc/README.md)
 als NFC-Lese-/Schreibgerät. Der Flipper muss dann an dem Rechner hängen, auf dem sie laufen – per USB oder in
 Bluetooth-Reichweite –, also an einem lokalen Gerät in deiner Nähe (PC, Raspberry Pi, Mini-PC), nicht an einem
 entfernten Server.
+
+Im PC-Modus zeigt der Flipper ein Menü mit **Tag lesen** und **Tag schreiben**, damit du nicht für jeden Tag zum
+Rechner laufen musst. Tag lesen führt dasselbe Lesen aus wie der Lesen-Knopf am Rechner, der Tag erscheint in der
+PC-App / Connect-Seite. Tag schreiben fragt zuerst „Tag schreiben?“ (Vorgabe ist **Nein**; Zurück heißt ebenfalls
+Nein) und schreibt dann die Daten, die gerade im Editor der PC-App / Connect-Seite stehen. Beides braucht die
+geöffnete Seite am Rechner; antwortet nichts innerhalb von 10 Sekunden, meldet das der Flipper.
 
 ### Hinweise
 - Mit Passwort geschützte Tags (`protect_page_unlockable`): der Main-Bereich ist schreibgeschützt; das Schreiben bricht dann mit einer Meldung ab. Aux bleibt beschreibbar.

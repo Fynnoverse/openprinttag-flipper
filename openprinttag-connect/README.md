@@ -148,6 +148,19 @@ resources:
         autoconnect: usb:/dev/ttyACM0      # or ble:80:E1:26:xx:xx:xx
 ```
 
+### Bridge: a Flipper on another computer
+
+The Flipper does not have to be attached to the Connect server. [OpenPrintTag PC](../openprinttag-pc/README.md)
+on the computer that has the Flipper links to this module and the Flipper then works here like a local one
+(`bridge:…` in the connection badge). It also sends tags into the editor and takes the editor's tag. The PC
+connects out to Connect, so nothing has to be opened in front of Connect. It needs an API credential with the
+`operate` scope and, besides it, the **bridge key**: set the option `bridge_key` (16 characters or more) of the module;
+without it the bridge is off, and every bridge call that carries a wrong key is refused after a short pause. Every
+bridge route also asks for `operate_resource` (`/bridge/pull` `view_resource`). Routes: `POST /bridge/check`,
+`/bridge/attach`, `/bridge/next` (long poll, 8 s), `/bridge/result`, `/bridge/event`, `/bridge/detach`,
+`/bridge/tag` (put a tag into the editor) and `/bridge/pull` (take the editor's tag); the key travels in the body
+as `key`. What the PC sends is checked like a tag from a local Flipper.
+
 ### Docker
 
 - **USB:** `--device /dev/ttyACM0` (Compose: `devices: ["/dev/ttyACM0:/dev/ttyACM0"]`) and
@@ -359,6 +372,18 @@ resources:
       config:
         autoconnect: usb:/dev/ttyACM0      # oder ble:80:E1:26:xx:xx:xx
 ```
+
+### Bridge: ein Flipper an einem anderen Rechner
+
+Der Flipper muss nicht am Connect-Server hängen. [OpenPrintTag PC](../openprinttag-pc/README.md) auf dem Rechner mit
+dem Flipper verbindet sich mit diesem Modul, und der Flipper funktioniert hier wie ein lokaler
+(`bridge:…` im Verbindungs-Badge). Außerdem sendet er Tags in den Editor und holt den Editor-Tag. Der PC verbindet
+sich nach außen zu Connect, vor Connect muss also nichts freigegeben werden. Nötig ist ein API-Zugang mit dem
+Scope `operate` und zusätzlich der **Bridge-Schlüssel**: die Modul-Option `bridge_key` setzen (mindestens 16 Zeichen);
+ohne sie ist die Bridge aus, und ein falscher Schlüssel wird nach kurzer Pause abgewiesen. Jede Bridge-Route fragt
+zudem `operate_resource` (`/bridge/pull` `view_resource`). Routen: `POST /bridge/check`, `/bridge/attach`,
+`/bridge/next` (Long-Poll, 8 s), `/bridge/result`, `/bridge/event`, `/bridge/detach`, `/bridge/tag` (Tag in den Editor
+legen) und `/bridge/pull` (Editor-Tag holen); der Schlüssel steht im Body als `key`. Was der PC sendet, wird wie ein Tag eines lokalen Flippers geprüft.
 
 ### Docker
 

@@ -73,6 +73,8 @@ export interface State {
   persistent: boolean;
   can_pair?: boolean;
   pin_wanted?: boolean;
+  /** Read or write picked on the Flipper itself; a write was confirmed there. */
+  flipper_request?: { id: number; kind: 'read' | 'write' };
 }
 export interface Port {
   port: string;
@@ -139,6 +141,7 @@ export const apiOn = (host: ModuleHost) => {
     write: (edit: Edit, sameTagOnly: boolean) =>
       own('POST', '/write', { body: { ...edit, same_tag_only: sameTagOnly } }) as Promise<State>,
     cancel: () => own('POST', '/cancel', { body: {} }) as Promise<State>,
+    reject: (text: string) => own('POST', '/reject', { body: { text } }) as Promise<State>,
     newData: () => own('POST', '/new', { body: {} }) as Promise<State>,
     importFile: (name: string, data: string) =>
       own('POST', '/import', { body: { name, data } }) as Promise<State>,

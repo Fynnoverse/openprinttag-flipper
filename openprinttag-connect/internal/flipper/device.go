@@ -16,10 +16,13 @@ import (
 //	  0x02 WRITE  flags(1: bit0 = check UID) uid(8) image(n)
 //	  0x03 CANCEL
 //	  0x04 PING
+//	  0x05 REJECT text  (the PC refuses a request made on the Flipper)
 //	Flipper -> PC:
 //	  0x81 READ_OK   uid(8) block_count(2, LE) block_size(1) memory(n)
 //	  0x82 WRITE_OK  uid(8) written_blocks(2, LE) message(text)
 //	  0x84 PONG      protocol_version(1)
+//	  0x85 REQUEST_READ   "Read tag" picked on the Flipper itself
+//	  0x86 REQUEST_WRITE  "Write tag" picked and the warning confirmed on the Flipper
 //	  0x90 STATUS    text
 //	  0xE0 ERROR     text
 const (
@@ -27,10 +30,13 @@ const (
 	cmdWrite  = 0x02
 	cmdCancel = 0x03
 	cmdPing   = 0x04
+	cmdReject = 0x05
 
 	rspReadOK  = 0x81
 	rspWriteOK = 0x82
 	rspPong    = 0x84
+	reqRead    = 0x85
+	reqWrite   = 0x86
 	rspStatus  = 0x90
 	rspError   = 0xE0
 )
@@ -66,12 +72,73 @@ type Device struct {
 	// "Place the tag on the Flipper". It is called from the goroutine running
 	// ReadTag / WriteTag / StartApp.
 	OnStatus func(text string)
-	sem      chan struct{}
+	// OnRequest, if set, is called with "read" or "write" when the user picked
+	// it on the Flipper itself (a write was confirmed there). It runs on the
+	// goroutine reading the Flipper's messages and must not block.
+	OnRequest func(kind string)
+	sem       chan struct{}
+	inbox     chan []byte // the app's answers, without the requests
 }
 
 // NewDevice wraps an RPC session. onStatus may be nil.
 func NewDevice(rpc *RPC, onStatus func(string)) *Device {
-	return &Device{rpc: rpc, OnStatus: onStatus, sem: make(chan struct{}, 1)}
+	d := &Device{rpc: rpc, OnStatus: onStatus, sem: make(chan struct{}, 1), inbox: make(chan []byte, 64)}
+	go d.pump()
+	return d
+}
+
+// pump is the only reader of the Flipper's messages: requests made on the
+// Flipper go to OnRequest, everything else to the operation that waits.
+func (d *Device) pump() {
+	for {
+		select {
+		case msg := <-d.rpc.Exchange():
+			if len(msg) > 0 && (msg[0] == reqRead || msg[0] == reqWrite) {
+				if d.OnRequest != nil {
+					kind := "read"
+					if msg[0] == reqWrite {
+						kind = "write"
+					}
+					d.OnRequest(kind)
+				}
+				continue
+			}
+			select {
+			case d.inbox <- msg:
+			default: // nobody reads; the oldest answer is stale anyway
+				select {
+				case <-d.inbox:
+				default:
+				}
+				select {
+				case d.inbox <- msg:
+				default:
+				}
+			}
+		case <-d.rpc.Done():
+			return
+		}
+	}
+}
+
+// Reject tells the Flipper that its request is refused; text is shown there.
+func (d *Device) Reject(ctx context.Context, text string) {
+	if len(text) > 60 {
+		text = strings.ToValidUTF8(text[:60], "")
+	}
+	cctx, cancel := withDefaultTimeout(ctx, 2*time.Second)
+	defer cancel()
+	_ = d.rpc.DataExchange(cctx, append([]byte{cmdReject}, text...))
+}
+
+func (d *Device) drainInbox() {
+	for {
+		select {
+		case <-d.inbox:
+		default:
+			return
+		}
+	}
 }
 
 // RPC returns the underlying session.
@@ -109,6 +176,7 @@ func (d *Device) StartApp(ctx context.Context, path string) (int, error) {
 	defer d.release()
 
 	d.rpc.drain()
+	d.drainInbox()
 	if err := d.rpc.AppStart(ctx, path, "RPC"); err != nil {
 		return 0, d.startError(ctx, path, err)
 	}
@@ -201,7 +269,7 @@ func (d *Device) Cancel(ctx context.Context) {
 func (d *Device) wait(ctx context.Context, wanted ...byte) ([]byte, error) {
 	for {
 		select {
-		case msg := <-d.rpc.Exchange():
+		case msg := <-d.inbox:
 			if len(msg) == 0 {
 				continue
 			}

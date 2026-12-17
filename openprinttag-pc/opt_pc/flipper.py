@@ -399,8 +399,10 @@ class FlipperRPC:
 
 # --------------------------------------------------- OpenPrintTag protocol --
 
-CMD_READ, CMD_WRITE, CMD_CANCEL, CMD_PING = 0x01, 0x02, 0x03, 0x04
+CMD_READ, CMD_WRITE, CMD_CANCEL, CMD_PING, CMD_REJECT = 0x01, 0x02, 0x03, 0x04, 0x05
 RSP_READ_OK, RSP_WRITE_OK, RSP_PONG, RSP_STATUS, RSP_ERROR = 0x81, 0x82, 0x84, 0x90, 0xE0
+# requests made on the Flipper itself (protocol version 2)
+REQ_READ, REQ_WRITE = 0x85, 0x86
 
 DEFAULT_APP_PATH = "/ext/apps/NFC/openprinttag.fap"
 
@@ -412,14 +414,38 @@ class DeviceError(Exception):
 class OptDevice:
     """The openprinttag.fap app running in PC mode."""
 
-    def __init__(self, rpc: FlipperRPC, status_cb=None):
+    def __init__(self, rpc: FlipperRPC, status_cb=None, request_cb=None):
         self.rpc = rpc
         self.status_cb = status_cb or (lambda s: None)
+        # called with "read" / "write" when the user picked it on the Flipper
+        self.request_cb = request_cb or (lambda kind: None)
         self.busy = asyncio.Lock()
+        self._inbox: asyncio.Queue[bytes] = asyncio.Queue()
+        self._pump_task = asyncio.get_running_loop().create_task(self._pump())
+
+    async def _pump(self):
+        """Sole reader of the Flipper's messages: requests made on the Flipper go
+        to request_cb, everything else to the operation that waits for it."""
+        while True:
+            msg = await self.rpc.exchange_queue.get()
+            if msg and msg[0] in (REQ_READ, REQ_WRITE):
+                try:
+                    self.request_cb("read" if msg[0] == REQ_READ else "write")
+                except Exception:
+                    log.exception("request from the Flipper failed")
+            else:
+                self._inbox.put_nowait(msg)
+
+    async def reject(self, text: str):
+        """Tell the Flipper that its request is refused; the text is shown there."""
+        try:
+            await self.rpc.data_exchange(bytes([CMD_REJECT]) + text.encode()[:60])
+        except Exception:
+            pass
 
     async def start_app(self, app_path: str = DEFAULT_APP_PATH):
-        while not self.rpc.exchange_queue.empty():
-            self.rpc.exchange_queue.get_nowait()
+        while not self._inbox.empty():
+            self._inbox.get_nowait()
         try:
             try:
                 await self.rpc.app_start(app_path, "RPC")
@@ -450,7 +476,11 @@ class OptDevice:
         rsp = await self._wait({RSP_PONG}, 5)
         return rsp[1] if len(rsp) > 1 else 0
 
+    def close(self):
+        self._pump_task.cancel()
+
     async def stop_app(self):
+        self.close()
         try:
             await self.rpc.app_exit()
         except Exception:
@@ -462,7 +492,7 @@ class OptDevice:
             left = deadline - asyncio.get_running_loop().time()
             if left <= 0:
                 raise asyncio.TimeoutError()
-            msg = await asyncio.wait_for(self.rpc.exchange_queue.get(), left)
+            msg = await asyncio.wait_for(self._inbox.get(), left)
             if not msg:
                 continue
             if msg[0] == RSP_STATUS:

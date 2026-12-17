@@ -73,3 +73,19 @@ func answer(w http.ResponseWriter, status int, body any) {
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)
 }
+
+// BridgeKeyRefused answers a bridge call without the right bridge key.
+//
+//nolint:gochecknoglobals // definition built once at start-up.
+var BridgeKeyRefused = fault.Register(faultDomain, "BRIDGE_KEY_REFUSED", http.StatusForbidden, fault.Document(
+	"The bridge key is missing or wrong",
+	"Set bridge_key (16 characters or more) in this module's options and enter the same key in OpenPrintTag PC.",
+	fault.RetryNever, fault.ShowDetail, "reason"))
+
+// BridgeGone tells the PC app that its attachment no longer holds.
+//
+//nolint:gochecknoglobals // definition built once at start-up.
+var BridgeGone = fault.Register(faultDomain, "BRIDGE_GONE", http.StatusGone, fault.Document(
+	"The bridge session ended",
+	"Another Flipper took over, the Flipper was disconnected on the page, or the PC was silent too long. Attach again from the PC app.",
+	fault.RetryNever, fault.ShowDetail))

@@ -103,12 +103,27 @@
   const kindText = (kind: string) =>
     ['read', 'write', 'connect', 'pair'].includes(kind) ? t(`openprinttag.kind.${kind}`) : kind;
 
+  // "Read tag" / "Write tag" picked on the Flipper itself (a write was already
+  // confirmed there). Each request is handled once.
+  let lastRequest = 0;
+  const handleFlipperRequest = async (s: State) => {
+    const req = s.flipper_request;
+    if (!req || req.id === lastRequest) return;
+    lastRequest = req.id;
+    const reject = (key: string) => api.reject(t(key)).catch(() => undefined);
+    if (s.job.running) return reject('openprinttag.flipper.busy');
+    if (req.kind === 'read') return act(api.read);
+    if (!s.tag) return reject('openprinttag.flipper.noData');
+    return writeTag();
+  };
+
   const refresh = async () => {
     try {
       const s = await api.state(host.signal);
       const prev = st;
       const finished = !!prev?.job.running && !s.job.running && s.job.seq === prev.job.seq;
       st = s;
+      void handleFlipperRequest(s);
       // The editor takes the tag once at the start and after every good read;
       // after a write it keeps what the person typed.
       if (s.tag && (!loaded || (finished && s.job.kind === 'read' && !s.job.error))) {
@@ -517,6 +532,7 @@
             <Button variant="secondary" disabled={!st?.connected} onclick={() => act(api.disconnect)}>{t('openprinttag.conn.disconnect')}</Button>
           </div>
           {#if st?.status && !st.connected}<p class="text-xs text-muted-foreground">{statusText(st.status)}</p>{/if}
+          <p class="text-xs text-muted-foreground">{t('openprinttag.conn.bridgeHint')}</p>
         </CardContent>
       </Card>
 

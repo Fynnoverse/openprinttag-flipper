@@ -41,6 +41,9 @@ typedef enum {
     OptEvBytesDone,
     OptEvRpcData,
     OptEvRpcExit,
+    OptEvRemoteMenuRead,
+    OptEvRemoteMenuWrite,
+    OptEvRemoteWaitTimeout,
 } OptCustomEvent;
 
 /* PC remote protocol (payload of RPC DataExchange messages)
@@ -49,14 +52,21 @@ typedef enum {
  *   0x02 WRITE  flags(1: bit0 = check UID) uid(8) image(n)
  *   0x03 CANCEL
  *   0x04 PING
+ *   0x05 REJECT text     the PC refuses a request made on the Flipper (shown there)
  * Flipper -> PC:
  *   0x81 READ_OK   uid(8) block_count(2, LE) block_size(1) memory(n)
  *   0x82 WRITE_OK  uid(8) written_blocks(2, LE) message(text)
  *   0x84 PONG      protocol_version(1)
+ *   0x85 REQUEST_READ   "Read tag" was picked on the Flipper: the PC runs its
+ *                       normal READ, as if its own read button was pressed
+ *   0x86 REQUEST_WRITE  "Write tag" was picked and the warning confirmed on the
+ *                       Flipper: the PC answers with WRITE or REJECT
  *   0x90 STATUS    text
  *   0xE0 ERROR     text
+ * The requests are version 2; an older PC software ignores them and the
+ * Flipper tells the user that the PC did not answer.
  */
-#define OPT_REMOTE_VERSION 1
+#define OPT_REMOTE_VERSION 2
 
 typedef enum {
     OptTextModeField,
@@ -134,6 +144,8 @@ typedef struct {
     size_t rpc_rx_len;
     uint8_t rpc_tx[OPT_MAX_MEM + 16];
     char remote_status[64];
+    bool remote_menu; /* the menu (not the popup) is on screen */
+    FuriTimer* remote_timer; /* waits for the PC to answer a request */
 
     /* editor state */
     OptSecId cur_sec;

@@ -20,9 +20,56 @@ static void remote_send_text(OptApp* app, uint8_t type, const char* text) {
     remote_send(app, type, (const uint8_t*)text, strlen(text));
 }
 
+/* How long the Flipper waits for the PC to answer a request made on it. */
+#define REMOTE_ANSWER_MS 10000
+
 static void remote_set_status(OptApp* app, const char* status) {
     strlcpy(app->remote_status, status, sizeof(app->remote_status));
     popup_set_text(app->popup, app->remote_status, 64, 24, AlignCenter, AlignTop);
+    if(app->remote_menu) {
+        app->remote_menu = false;
+        view_dispatcher_switch_to_view(app->vd, OptViewPopup);
+    }
+}
+
+static void remote_timer_cb(void* ctx) {
+    OptApp* app = ctx;
+    view_dispatcher_send_custom_event(app->vd, OptEvRemoteWaitTimeout);
+}
+
+static void remote_menu_cb(void* ctx, uint32_t index) {
+    OptApp* app = ctx;
+    view_dispatcher_send_custom_event(
+        app->vd, index == 0 ? OptEvRemoteMenuRead : OptEvRemoteMenuWrite);
+}
+
+static void remote_show_menu(OptApp* app) {
+    furi_timer_stop(app->remote_timer);
+    submenu_reset(app->submenu);
+    submenu_set_header(app->submenu, opt_tr(S_PcHeader));
+    submenu_add_item(app->submenu, opt_tr(S_PcMenuRead), 0, remote_menu_cb, app);
+    submenu_add_item(app->submenu, opt_tr(S_PcMenuWrite), 1, remote_menu_cb, app);
+    app->remote_menu = true;
+    view_dispatcher_switch_to_view(app->vd, OptViewSubmenu);
+}
+
+/* Tells the PC that the user wants a read/write and waits for its answer. */
+static void remote_request(OptApp* app, uint8_t type) {
+    remote_send(app, type, NULL, 0);
+    remote_set_status(app, opt_tr(S_PcWaitPc));
+    furi_timer_start(app->remote_timer, furi_ms_to_ticks(REMOTE_ANSWER_MS));
+}
+
+/* Warning before a write started on the Flipper; "No" is the default: Back
+ * and the left button both mean No. */
+static bool remote_confirm_write(OptApp* app) {
+    DialogMessage* m = dialog_message_alloc();
+    dialog_message_set_header(m, opt_tr(S_PcAskHeader), 64, 0, AlignCenter, AlignTop);
+    dialog_message_set_text(m, opt_tr(S_PcAskText), 64, 32, AlignCenter, AlignCenter);
+    dialog_message_set_buttons(m, opt_tr(S_PcNo), NULL, opt_tr(S_PcYes));
+    DialogMessageButton r = dialog_message_show(app->dialogs, m);
+    dialog_message_free(m);
+    return r == DialogMessageButtonRight;
 }
 
 static void rpc_cb(const RpcAppSystemEvent* event, void* ctx) {
@@ -56,12 +103,17 @@ bool opt_remote_attach(OptApp* app, const char* args) {
     unsigned long ptr = 0;
     if(!args || sscanf(args, "RPC %lX", &ptr) != 1 || !ptr) return false;
     app->rpc = (RpcAppSystem*)ptr;
+    app->remote_timer = furi_timer_alloc(remote_timer_cb, FuriTimerTypeOnce, app);
     rpc_system_app_set_callback(app->rpc, rpc_cb, app);
     rpc_system_app_send_started(app->rpc);
     return true;
 }
 
 void opt_remote_detach(OptApp* app) {
+    if(app->remote_timer) {
+        furi_timer_free(app->remote_timer);
+        app->remote_timer = NULL;
+    }
     if(app->rpc) {
         rpc_system_app_send_exited(app->rpc);
         rpc_system_app_set_callback(app->rpc, NULL, NULL);
@@ -78,6 +130,16 @@ static void handle_command(OptApp* app) {
     if(cmd == 0x04) { /* PING */
         uint8_t v = OPT_REMOTE_VERSION;
         remote_send(app, 0x84, &v, 1);
+        return;
+    }
+    /* the PC answered (or went on); stop waiting for it */
+    furi_timer_stop(app->remote_timer);
+    if(cmd == 0x05) { /* REJECT: the PC refuses what was asked on the Flipper */
+        char text[sizeof(app->remote_status)];
+        size_t n = arg_len < sizeof(text) - 1 ? arg_len : sizeof(text) - 1;
+        memcpy(text, arg, n);
+        text[n] = 0;
+        remote_set_status(app, text);
         return;
     }
     /* any new command cancels a running poller */
@@ -122,18 +184,33 @@ void opt_scene_remote_on_enter(void* ctx) {
     Popup* p = app->popup;
     popup_reset(p);
     popup_set_header(p, opt_tr(S_PcHeader), 64, 4, AlignCenter, AlignTop);
-    remote_set_status(app, opt_tr(S_PcConnected));
-    view_dispatcher_switch_to_view(app->vd, OptViewPopup);
+    remote_show_menu(app);
 }
 
 bool opt_scene_remote_on_event(void* ctx, SceneManagerEvent ev) {
     OptApp* app = ctx;
     if(ev.type == SceneManagerEventTypeBack) {
-        view_dispatcher_stop(app->vd);
+        if(app->remote_menu) {
+            view_dispatcher_stop(app->vd);
+        } else {
+            /* from a popup back to the menu; a read/write the PC is waiting
+             * for is ended, so the PC does not wait for its timeout */
+            bool pc_waits = app->poller != NULL;
+            opt_nfc_stop(app);
+            notification_message(app->notifications, &sequence_blink_stop);
+            app->remote_raw = false;
+            if(pc_waits) remote_send_text(app, 0xE0, "cancelled on the Flipper");
+            remote_show_menu(app);
+        }
         return true;
     }
     if(ev.type != SceneManagerEventTypeCustom) return false;
     switch(ev.event) {
+    case OptEvRemoteMenuRead: remote_request(app, 0x85); break;
+    case OptEvRemoteMenuWrite:
+        if(remote_confirm_write(app)) remote_request(app, 0x86);
+        break;
+    case OptEvRemoteWaitTimeout: remote_set_status(app, opt_tr(S_PcNoAnswer)); break;
     case OptEvRpcData: handle_command(app); break;
     case OptEvRpcExit: view_dispatcher_stop(app->vd); break;
     case OptEvTagRead: {
@@ -181,6 +258,8 @@ bool opt_scene_remote_on_event(void* ctx, SceneManagerEvent ev) {
 void opt_scene_remote_on_exit(void* ctx) {
     OptApp* app = ctx;
     opt_nfc_stop(app);
+    if(app->remote_timer) furi_timer_stop(app->remote_timer);
     notification_message(app->notifications, &sequence_blink_stop);
+    submenu_reset(app->submenu);
     popup_reset(app->popup);
 }

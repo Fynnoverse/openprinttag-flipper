@@ -15,6 +15,9 @@ openprinttag-connect/ui/dist/
 openprinttag-connect/release/
 openprinttag-connect/bin/
 
+# Compiled programs cannot be reviewed; the marketplace builds from source.
+*.exe
+
 # Signing keys never belong in the repository.
 *.pem
 

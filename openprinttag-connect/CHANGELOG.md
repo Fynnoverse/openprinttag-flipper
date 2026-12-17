@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Bridge: a Flipper attached to another computer works through OpenPrintTag PC. The PC connects out to this module (`POST /bridge/attach`, `/bridge/next` as an 8 second long poll, `/bridge/result`, `/bridge/event`, `/bridge/detach`) and its Flipper becomes the module's device, shown as `bridge:…`; read, write, cancel and the requests picked on the Flipper work as on a local one. `POST /bridge/tag` puts a tag into the editor, `POST /bridge/pull` takes the editor's tag, `POST /bridge/check` tests the credentials. The bridge needs the new secret option `bridge_key` (16 characters or more) besides the caller's API token: every call carries it as `key` in the body, a module without it refuses the whole bridge, and a wrong key waits half a second before the refusal (`BRIDGE_KEY_REFUSED`). All routes take `operate_resource` (`/bridge/pull` `view_resource`); a tag from the PC is checked like one from a local Flipper, a session id is needed for every call, another attach or a disconnect ends the session (410 `BRIDGE_GONE`), and 30 seconds of silence drop it.
+- Read tag and Write tag can be started on the Flipper itself (protocol version 2). The page runs the read, or the write of the data in its editor, as if its own button was pressed; a write is confirmed on the Flipper first. New route `POST /reject` tells the Flipper when the page cannot do it; `GET /status` carries `flipper_request`.
+
 ## 0.1.4
 
 Changes from Prusa's review of 0.1.3.

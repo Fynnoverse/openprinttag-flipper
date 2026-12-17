@@ -56,6 +56,7 @@ func manifestScalar(document []byte, key string) string {
 type Settings struct {
 	AppPath     string `json:"app_path"`
 	Autoconnect string `json:"autoconnect"`
+	BridgeKey   string `json:"bridge_key"`
 }
 
 const defaultAppPath = "/ext/apps/NFC/openprinttag.fap"
