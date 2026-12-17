@@ -235,7 +235,9 @@ class BleTransport(Transport):
         for dev, adv in found.values():
             name = adv.local_name or dev.name or ""
             uuids = [u.lower() for u in (adv.service_uuids or [])]
-            is_flipper = name.lower().startswith("flipper") or BLE_SERIAL_SERVICE in uuids
+            is_flipper = name.lower().startswith("flipper") or BLE_SERIAL_SERVICE in uuids or any(
+                len(u) == 36 and u.startswith("0000308") and u.endswith("-0000-1000-8000-00805f9b34fb") for u in uuids
+            )
             if not name and not is_flipper:
                 continue
             result.append({"address": dev.address, "name": name or dev.address, "rssi": adv.rssi, "flipper": is_flipper})

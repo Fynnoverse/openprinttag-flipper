@@ -4,7 +4,7 @@
 name: openprinttag
 title: OpenPrintTag (Flipper Zero)
 kind: sink
-version: 0.1.4
+version: 0.1.5
 license: MIT
 summary: Reads, edits and writes OpenPrintTag filament tags with a Flipper Zero attached to the server over USB or Bluetooth.
 codeowner: Fynnoverse

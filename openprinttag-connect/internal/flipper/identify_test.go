@@ -52,6 +52,7 @@ func TestABluetoothDeviceIsAFlipperByNameOrService(t *testing.T) {
 		{"Flipper Abc", nil, true},
 		{"flipper", nil, true},
 		{"", []string{"0000180a-0000-1000-8000-00805f9b34fb", "8FE5B3D5-2E7F-4A98-2A48-7ACC60FE0000"}, true},
+		{"My Renamed Device", []string{"00003082-0000-1000-8000-00805f9b34fb"}, true},
 		{"Headphones", []string{"0000110b-0000-1000-8000-00805f9b34fb"}, false},
 		{"My Flipper", nil, false},
 		{"", nil, false},

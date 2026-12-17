@@ -38,13 +38,40 @@ func mustUUID(s string) bluetooth.UUID {
 
 // ErrNotFlipperBLE reports a Bluetooth device that does not identify itself
 // as a Flipper Zero.
-var ErrNotFlipperBLE = errors.New("That Bluetooth device is not a Flipper Zero: it neither has a Flipper name nor offers the Flipper serial service.")
+var ErrNotFlipperBLE = errors.New("That Bluetooth device is not a Flipper Zero: it neither has a Flipper name nor advertises a Flipper service.")
+
+// A Flipper advertises a 16-bit service UUID 0x308x (0x3080 | colour/state
+// bits) whatever its Bluetooth name is, so that is how a renamed one is told.
+const (
+	bleAdvUUIDFirst = 0x3080
+	bleAdvUUIDLast  = 0x308F
+)
 
 // hasSerialService reports whether a device's service UUIDs, as BlueZ lists
-// them, include the Flipper serial service.
+// them, include the Flipper serial service or the Flipper advertising UUID.
 func hasSerialService(uuids []string) bool {
 	for _, u := range uuids {
-		if strings.EqualFold(strings.TrimSpace(u), bleSerialService) {
+		u = strings.ToLower(strings.TrimSpace(u))
+		if u == bleSerialService {
+			return true
+		}
+		var v uint16
+		if len(u) == 36 && strings.HasSuffix(u, "-0000-1000-8000-00805f9b34fb") && strings.HasPrefix(u, "0000") {
+			if n, _ := fmt.Sscanf(u[4:8], "%04x", &v); n == 1 && v >= bleAdvUUIDFirst && v <= bleAdvUUIDLast {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// hasFlipperUUID reports whether a scan result advertises a Flipper UUID.
+func hasFlipperUUID(r bluetooth.ScanResult) bool {
+	if r.HasServiceUUID(uuidSerial) {
+		return true
+	}
+	for v := uint16(bleAdvUUIDFirst); v <= bleAdvUUIDLast; v++ {
+		if r.HasServiceUUID(bluetooth.New16BitUUID(v)) {
 			return true
 		}
 	}
@@ -52,7 +79,7 @@ func hasSerialService(uuids []string) bool {
 }
 
 // looksLikeFlipper is what a search goes by: a name starting with "Flipper"
-// or the Flipper serial service among the advertised UUIDs.
+// or a Flipper service among the advertised UUIDs.
 func looksLikeFlipper(name string, uuids []string) bool {
 	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(name)), "flipper") || hasSerialService(uuids)
 }
@@ -101,7 +128,7 @@ func ScanBLE(ctx context.Context, d time.Duration) ([]BLEDevice, error) {
 	go func() {
 		scanErr <- adapter.Scan(func(_ *bluetooth.Adapter, r bluetooth.ScanResult) {
 			name := r.LocalName()
-			isFlipper := strings.HasPrefix(strings.ToLower(name), "flipper") || r.HasServiceUUID(uuidSerial)
+			isFlipper := strings.HasPrefix(strings.ToLower(name), "flipper") || hasFlipperUUID(r)
 			addr := r.Address.String()
 			mu.Lock()
 			defer mu.Unlock()
