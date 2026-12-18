@@ -13,6 +13,12 @@ if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
   exit 1
 fi
 
+if [[ -n ${NOTES_OPTIONAL:-} ]]; then
+  : > "$notes"
+  echo "$version"
+  exit 0
+fi
+
 awk -v h="## $version" '
   { sub(/\r$/, "") }
   $0 == h { found = 1; next }
