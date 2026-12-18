@@ -12,12 +12,17 @@ name: Publish to Plugin Marketplace
 #   operators can install it.
 # - The tag v<version> and the GitHub release are created after the publish
 #   succeeded, so a failed run can simply be re-run.
+# - Second way, beta only: "Run workflow" (workflow_dispatch) on rc or main.
+#   It publishes only when the version of module.yaml has a `-` (for example
+#   0.1.7-rc.1, channel beta); a stable version is refused and has to go
+#   through the merge of rc. The `release` environment must allow the branch
+#   it is run from (rc), otherwise the run cannot reach the signing key.
 # - Nothing else deploys: a push to main that is not a merge of rc does
-#   nothing, and the `release` environment only accepts the main branch (see
-#   openprinttag-connect/README.md), so no other branch can reach the key.
+#   nothing.
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: publish
@@ -25,7 +30,7 @@ concurrency:
 
 jobs:
   prepare:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -42,7 +47,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
         run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            case "$REF" in
+              refs/heads/rc|refs/heads/main) ;;
+              *) echo "::error::Run this workflow only on rc or main (this is $REF)."; exit 1 ;;
+            esac
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Manual run: beta versions only."
+            exit 0
+          fi
           n=$(gh api "repos/$REPO/commits/$SHA/pulls" \
             --jq '[.[] | select(.base.ref == "main" and .head.ref == "rc" and .head.repo.full_name == "'"$REPO"'" and .merged_at != null)] | length')
           if [ "$n" -gt 0 ]; then
@@ -61,6 +77,8 @@ jobs:
       - name: Version, release notes, tag
         id: info
         if: steps.pr.outputs.deploy == 'true'
+        env:
+          EVENT: ${{ github.event_name }}
         run: |
           version=$(bash .github/scripts/release-info.sh "$RUNNER_TEMP/notes.md")
           if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
@@ -69,6 +87,10 @@ jobs:
           fi
           channel=stable
           case "$version" in *-*) channel=beta ;; esac
+          if [ "$EVENT" = workflow_dispatch ] && [ "$channel" != beta ]; then
+            echo "::error::A manual run publishes beta versions only (version with a '-', for example 0.1.7-rc.1). v$version is stable: merge rc into main." >&2
+            exit 1
+          fi
           {
             echo "version=$version"
             echo "channel=$channel"
