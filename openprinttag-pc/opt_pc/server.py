@@ -19,6 +19,7 @@ from pathlib import Path
 from aiohttp import web
 
 from . import codec, i18n
+from . import bridge_store
 from . import tray as tray_mod
 from .bridge import Bridge, BridgeError, CertError
 from .flipper import (
@@ -164,7 +165,6 @@ async def _disconnect():
 
 @guarded
 async def api_status(request):
-    WINDOW.bye_at = None  # a page that polls is open
     return ok(
         connected=S.connected(),
         transport=S.transport_name,
@@ -374,6 +374,13 @@ async def api_schema(request):
 # ------------------------------------------------------------------ bridge --
 
 
+def _remember_bridge():
+    """Keep the link for the next start (token and key encrypted, see bridge_store)."""
+    if BRIDGE.linked:
+        bridge_store.save(BRIDGE.url, BRIDGE.token, BRIDGE.key,
+                          BRIDGE.fingerprint.hex() if BRIDGE.fingerprint else "", BRIDGE.auto)
+
+
 @guarded
 async def api_bridge_link(request):
     """Link to a Connect server; with share=true its page may use this Flipper."""
@@ -385,6 +392,7 @@ async def api_bridge_link(request):
     # share=true keeps this computer in sync with Connect: the Flipper is shared whenever it
     # is connected (now, or when it connects later) and tags go to Connect's editor by themselves.
     BRIDGE.auto = bool(body.get("share"))
+    _remember_bridge()
     if BRIDGE.auto and S.connected():
         await BRIDGE.share(S.device)
     return ok(bridge=BRIDGE.info())
@@ -394,6 +402,7 @@ async def api_bridge_link(request):
 async def api_bridge_share(request):
     body = await request.json()
     BRIDGE.auto = bool(body.get("on"))
+    _remember_bridge()
     if BRIDGE.auto:
         await BRIDGE.share(_need_device())
     else:
@@ -404,6 +413,7 @@ async def api_bridge_share(request):
 @guarded
 async def api_bridge_unlink(request):
     await BRIDGE.unlink()
+    bridge_store.clear()  # an unlink is deliberate: the next start does not link again
     return ok(bridge=BRIDGE.info())
 
 
@@ -447,24 +457,43 @@ async def _revalidate_page(request, response):
 
 
 class Window:
-    """Whether the page is open. It says so when it is left (pagehide); a reload or a second
-    window polls again within a moment, so only a page that stays away counts as closed."""
+    """Whether a page is open. Every open page holds a connection to /api/alive; the server
+    notices when it breaks (window closed, browser gone). A reload or a second window connects
+    again within a moment, so only a page that stays away for GRACE seconds counts as closed."""
 
-    GRACE = 4.0  # seconds a page may stay away (reload) before the window counts as closed
+    GRACE = 3.0  # seconds without any page (reload) before the window counts as closed
 
     def __init__(self):
-        self.bye_at: float | None = None
+        self.pages = 0  # open /api/alive connections
+        self.bye_at: float | None = None  # when the last one broke
         self.on_closed = None  # called once when the window was closed
 
 
 WINDOW = Window()
+BRIDGE.page_open = lambda: WINDOW.pages > 0
 LOOP = web.AppKey("loop", asyncio.AbstractEventLoop)  # the server's event loop, for the tray thread
 
 
-async def api_bye(request):
-    """The page was left (sent by the page on pagehide)."""
-    WINDOW.bye_at = asyncio.get_running_loop().time()
-    return web.Response(status=204)
+async def api_alive(request):
+    """Kept open by every page for as long as it is shown (server-sent events, a comment line
+    every 2 seconds). The page sends nothing; the broken connection is the signal. A beacon on
+    pagehide is not delivered when an app window is closed."""
+    resp = web.StreamResponse(headers={"Content-Type": "text/event-stream", "Cache-Control": "no-cache"})
+    await resp.prepare(request)
+    WINDOW.pages += 1
+    WINDOW.bye_at = None
+    try:
+        while True:
+            await resp.write(b": alive\n\n")
+            await asyncio.sleep(2)
+    except (ConnectionError, asyncio.CancelledError):
+        pass
+    finally:
+        WINDOW.pages -= 1
+        if WINDOW.pages <= 0:
+            WINDOW.pages = 0
+            WINDOW.bye_at = asyncio.get_running_loop().time()
+    return resp
 
 
 async def _watch_window(app):
@@ -472,7 +501,7 @@ async def _watch_window(app):
         loop = asyncio.get_running_loop()
         while True:
             await asyncio.sleep(1)
-            if WINDOW.bye_at is not None and loop.time() - WINDOW.bye_at > WINDOW.GRACE:
+            if WINDOW.pages == 0 and WINDOW.bye_at is not None and loop.time() - WINDOW.bye_at > WINDOW.GRACE:
                 WINDOW.bye_at = None
                 if WINDOW.on_closed:
                     WINDOW.on_closed()
@@ -494,7 +523,7 @@ def make_app() -> web.Application:
     app.router.add_static("/static/", STATIC)
     r = app.router
     r.add_get("/api/status", api_status)
-    r.add_post("/api/bye", api_bye)
+    r.add_get("/api/alive", api_alive)
     r.add_get("/api/schema", api_schema)
     r.add_get("/api/ports", api_ports)
     r.add_get("/api/ble/scan", api_ble_scan)
@@ -564,6 +593,11 @@ def main():
             BRIDGE.preset(a.bridge_url, os.environ.get("OPT_BRIDGE_TOKEN", ""), os.environ.get("OPT_BRIDGE_KEY", ""))
         except BridgeError as e:
             ap.error(str(e))
+    elif (saved := bridge_store.load()) is not None:  # the link of the last start
+        try:
+            BRIDGE.restore(saved["url"], saved["token"], saved["key"], saved["fingerprint"], saved["auto"])
+        except BridgeError:
+            bridge_store.clear()
     url = f"http://127.0.0.1:{a.port}/"
 
     def show_window():

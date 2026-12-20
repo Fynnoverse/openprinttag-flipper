@@ -216,6 +216,9 @@ BLE_CHAR_FLOW = "19ed82ae-ed21-4c9d-4145-228e63fe0000"  # free RX buffer, uint32
 BLE_CHAR_STATUS = "19ed82ae-ed21-4c9d-4145-228e64fe0000"  # RPC session status
 
 
+BLE_ATTEMPTS = 3  # connect tries before the pairing hint is shown
+
+
 class BleTransport(Transport):
     """Bluetooth LE serial profile. The RPC session opens automatically on connect."""
 
@@ -252,13 +255,28 @@ class BleTransport(Transport):
         # the Flipper shows the PIN for a moment and drops the link. Pairing is done
         # once in the operating system (Windows: Settings > Bluetooth > Add device;
         # Linux: bluetoothctl pair), after which the bonded link is reused here.
-        self.client = BleakClient(self.address, disconnected_callback=lambda _c: self._rx_cb(None))
-        try:
-            await self.client.connect(timeout=20)
-            await self._setup()
-        except Exception as e:
-            await self.close()
-            raise i18n.error(ConnectionError, "ble_pair_hint", details=f"{e.__class__.__name__}: {e}") from e
+        # The first attempt often times out on Windows although the Flipper is in reach: the
+        # operating system has not seen it advertise lately. So the device is looked up first
+        # (the lookup wakes the radio up) and a failed attempt is repeated before giving up.
+        from bleak import BleakScanner
+
+        last: Exception | None = None
+        for attempt in range(BLE_ATTEMPTS):
+            try:
+                device = await BleakScanner.find_device_by_address(self.address, timeout=5)
+                self.client = BleakClient(device or self.address, disconnected_callback=lambda _c: self._rx_cb(None))
+                await self.client.connect(timeout=12)
+                await self._setup()
+                return
+            except Exception as e:
+                last = e
+                log.info("Bluetooth connect attempt %d failed: %r", attempt + 1, e)
+                await self.close()
+                await asyncio.sleep(1)
+        assert last is not None
+        raise i18n.error(
+            ConnectionError, "ble_pair_hint", details=f"{last.__class__.__name__}: {last}".rstrip(": ")
+        ) from last
 
     async def _setup(self):
         def on_flow(_c, data: bytearray):

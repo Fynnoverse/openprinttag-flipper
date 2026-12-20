@@ -236,6 +236,43 @@ def test_tags_travel_both_ways():
     run_with_connect(go)
 
 
+def test_a_request_picked_on_the_flipper_is_started_by_one_page_only():
+    """Both pages starting it would read the tag twice."""
+    async def go(fake, b, url):
+        dev = FakeDevice()
+        here = []
+        dev.request_cb = here.append  # this computer's own page
+        await b.link(url, FakeConnect.TOKEN, FakeConnect.KEY)
+        await b.share(dev)
+
+        # This computer's page is open: it reads (and sends the tag on), Connect only hears of it.
+        b.page_open = lambda: True
+        dev.request_cb("read")
+        await asyncio.sleep(0.3)
+        assert here == ["read"]
+        assert not any("request" in e for e in fake.events)
+
+        # A write uses the data prepared in Connect's editor.
+        dev.request_cb("write")
+        await asyncio.sleep(0.3)
+        assert here == ["read"]
+        assert {"key": FakeConnect.KEY, "session": "s1", "request": "write"} in fake.events
+
+        # No page here (window closed): Connect's page reads.
+        b.page_open = lambda: False
+        dev.request_cb("read")
+        await asyncio.sleep(0.3)
+        assert here == ["read"]
+        assert {"key": FakeConnect.KEY, "session": "s1", "request": "read"} in fake.events
+
+        # Not shared: this computer handles everything again.
+        await b.unshare()
+        dev.request_cb("write")
+        assert here == ["read", "write"]
+
+    run_with_connect(go)
+
+
 def test_in_sync_shares_the_flipper_and_sends_tags_by_itself():
     async def go(fake, b, url):
         dev = FakeDevice()
@@ -333,3 +370,29 @@ def test_link_needs_the_bridge_key():
         assert not b.linked
 
     run_with_connect(go)
+
+
+def test_the_link_survives_a_restart_with_token_and_key_encrypted(tmp_path, monkeypatch):
+    from opt_pc import bridge_store
+
+    if not bridge_store.ACTIVE:
+        pytest.skip("the Connect link is only stored where Windows can encrypt it")
+    monkeypatch.setattr(bridge_store, "FILE", str(tmp_path / "bridge.json"))
+    fp = "ab" * 32
+    assert bridge_store.save("https://connect.local/api/v1/modules/x", "pcl_secret-token", "key-0123456789abcdef", fp, True)
+
+    raw = (tmp_path / "bridge.json").read_text()
+    assert "pcl_secret-token" not in raw and "key-0123456789abcdef" not in raw  # not stored as text
+
+    saved = bridge_store.load()
+    assert saved == {"url": "https://connect.local/api/v1/modules/x", "token": "pcl_secret-token",
+                     "key": "key-0123456789abcdef", "fingerprint": fp, "auto": True}
+
+    b = Bridge()
+    b.restore(saved["url"], saved["token"], saved["key"], saved["fingerprint"], saved["auto"])
+    assert b.linked and b.auto and b.fingerprint == bytes.fromhex(fp) and b.info()["pinned"]
+
+    (tmp_path / "bridge.json").write_text("{damaged")
+    assert bridge_store.load() is None  # a damaged file means: link again, no crash
+    bridge_store.clear()
+    assert not (tmp_path / "bridge.json").exists()

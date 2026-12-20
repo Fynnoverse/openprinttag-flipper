@@ -335,6 +335,15 @@ let lastRegions = null;
 let renderMsgs = () => [];  // current editor messages, rebuilt on language change
 let renderOverlay = null;   // current overlay texts, rebuilt on language change
 let mode = "usb";
+
+// The last device is kept between starts, so connecting again takes one click.
+const LAST_KEY = "opt-last-device";
+function lastDevice() {
+  try { return JSON.parse(localStorage.getItem(LAST_KEY)) || {}; } catch (e) { return {}; }
+}
+function rememberDevice(d) {
+  try { localStorage.setItem(LAST_KEY, JSON.stringify({ ...lastDevice(), ...d })); } catch (e) { /* private mode */ }
+}
 const $ = (s) => document.querySelector(s);
 
 async function api(path, opts = {}) {
@@ -412,6 +421,16 @@ function setMode(m) {
   document.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === m));
   $("#usb-box").hidden = m !== "usb";
   $("#ble-box").hidden = m !== "ble";
+  rememberDevice({ mode: m });
+}
+
+// The remembered Bluetooth device stands in the list before any scan.
+function bleOption(address, label, sel) {
+  const o = document.createElement("option");
+  o.value = address;
+  o.textContent = label;
+  sel.appendChild(o);
+  return o;
 }
 
 async function loadPorts() {
@@ -435,14 +454,13 @@ async function bleScan() {
   try {
     const { devices } = await api("/api/ble/scan");
     const sel = $("#ble-dev");
+    const last = lastDevice();
     sel.innerHTML = "";
-    if (!devices.length) { const o = document.createElement("option"); o.value = ""; setT(o, "nothingFound"); sel.appendChild(o); }
-    for (const d of devices) {
-      const o = document.createElement("option");
-      o.value = d.address;
-      o.textContent = `${d.name}${d.flipper ? " ★" : ""} (${d.rssi ?? "?"} dBm)`;
-      sel.appendChild(o);
-    }
+    if (!devices.length && !last.address) { const o = document.createElement("option"); o.value = ""; setT(o, "nothingFound"); sel.appendChild(o); }
+    for (const d of devices) bleOption(d.address, `${d.name}${d.flipper ? " ★" : ""} (${d.rssi ?? "?"} dBm)`, sel);
+    // The last device stays selectable when the scan did not see it, and is preselected when it did.
+    if (last.address && ![...sel.options].some((o) => o.value === last.address)) bleOption(last.address, last.label || last.address, sel);
+    if (last.address) sel.value = last.address;
   } catch (e) { toast(e.message, true); }
   btn.disabled = false; setT(btn, "scan");
 }
@@ -455,6 +473,9 @@ async function connect() {
     if (mode === "usb") body.port = $("#port").value; else body.address = $("#ble-dev").value;
     const r = await api("/api/connect", { body });
     toast(t("connectedToast", { t: r.transport }));
+    const sel = mode === "usb" ? $("#port") : $("#ble-dev");
+    rememberDevice(mode === "usb" ? { mode, port: sel.value }
+      : { mode, address: sel.value, label: (sel.selectedOptions[0]?.textContent || sel.value).replace(/ \(.*dBm\)$/, "").replace(/ ★$/, "") });
   } catch (e) { toast(e.message, true); }
   setT(btn, "connect");
   await refreshStatus();
@@ -1100,6 +1121,14 @@ async function init() {
     schema = (await api("/api/schema")).schema;
   } catch (e) { toast(t("schemaFailed", { e: e.message }), true); return; }
   await loadPorts();
+  const last = lastDevice();
+  if (last.port && [...$("#port").options].some((o) => o.value === last.port)) $("#port").value = last.port;
+  if (last.address) {
+    const sel = $("#ble-dev");
+    sel.innerHTML = "";
+    bleOption(last.address, last.label || last.address, sel);
+  }
+  if (last.mode === "ble" || last.mode === "usb") setMode(last.mode);
   const s = await refreshStatus();
   if (s && s.tag) showTag(s.tag);
   setInterval(async () => {
@@ -1108,5 +1137,6 @@ async function init() {
   }, 1000);
 }
 // Closing the window does not stop the server; tell it, so the tray can say so.
-addEventListener("pagehide", () => navigator.sendBeacon("/api/bye", new Blob(["{}"], { type: "application/json" })));
+// The server notices when this page goes away (window closed) by this connection breaking.
+new EventSource("/api/alive");
 init();

@@ -123,6 +123,9 @@ class Bridge:
         # In sync with Connect: the Flipper is shared whenever it is connected, and a tag
         # this computer reads, loads or writes goes to Connect's editor by itself.
         self.auto = False
+        # Whether this computer's page is open (set by the server). A read picked on the Flipper
+        # is done by that page when it is, so the tag is read once, shown here and sent on.
+        self.page_open = lambda: False
 
     # ------------------------------------------------------------ state --
 
@@ -239,6 +242,13 @@ class Bridge:
         """Address, token and key from the environment; they are tried at first use."""
         self.url, self.token, self.key = clean_url(url), token.strip(), key.strip()
 
+    def restore(self, url: str, token: str, key: str, fingerprint: str, auto: bool):
+        """The link of an earlier start. Nothing is sent to Connect here; the first call that
+        fails (Connect off, the token revoked) shows its error on the page."""
+        self.url, self.token, self.key = clean_url(url), token, key
+        self.fingerprint = parse_fingerprint(fingerprint)
+        self.auto = auto
+
     async def unlink(self):
         await self.unshare()
         self.url = self.token = self.key = self.fingerprint = None
@@ -307,7 +317,11 @@ class Bridge:
         if not isinstance(session, str) or not session:
             raise BridgeError("Connect did not start a bridge session.")
         self.session, self._device, self._name, self.error = session, device, name, ""
-        # What the Flipper says on its own goes to Connect's page as well.
+        # What the Flipper says goes to Connect's page as well. A request picked on the Flipper
+        # must be started by ONE page, else the tag is read twice:
+        #   read  - this computer's page when it is open (it shows the tag and, in sync, sends it
+        #           to Connect: one read, both have the data), else Connect's page;
+        #   write - Connect's page (its editor holds the data prepared there).
         prev_status, prev_request = device.status_cb, device.request_cb
 
         def status(text):
@@ -315,8 +329,10 @@ class Bridge:
             self._event({"status": i18n.render(text, "en")})
 
         def request(kind):
-            prev_request(kind)
-            self._event({"request": kind})
+            if kind == "read" and self.page_open():
+                prev_request(kind)
+            else:
+                self._event({"request": kind})
 
         device.status_cb, device.request_cb = status, request
         self._restore = (device, prev_status, prev_request)
