@@ -128,6 +128,7 @@ type server struct {
 	tag      *tagState
 	links    linkFile
 	closed   bool
+	pushSeq  int         // counts the tags OpenPrintTag PC put into the editor; the page reloads on a change
 	reqID    int         // last read/write picked on the Flipper itself
 	reqKind  string      // "read" or "write"
 	reqAt    time.Time   // when it was picked
@@ -432,10 +433,15 @@ func (s *server) stateView() map[string]any {
 		"persistent": s.dataDir != "",
 		"can_pair":   flipper.CanPair,
 		"pin_wanted": s.pinWant,
+		"tag_push":   s.pushSeq,
 	}
 	if s.reqKind != "" && time.Since(s.reqAt) < requestTTL {
 		st["flipper_request"] = map[string]any{"id": s.reqID, "kind": s.reqKind}
 	}
+	// enabled: a bridge key is set, so OpenPrintTag PC may attach; attached: a PC's Flipper
+	// is the module's device right now.
+	_, attached := s.dev.(*remoteDevice)
+	st["bridge"] = map[string]any{"enabled": len(s.settings.BridgeKey) >= minBridgeKey, "attached": attached}
 	if s.dev != nil {
 		st["transport"] = s.dev.Name()
 		st["app_version"] = s.dev.AppVersion()
@@ -1011,6 +1017,7 @@ func (s *server) routes() http.Handler {
 		}
 		s.mu.Lock()
 		s.tag = t
+		s.pushSeq++
 		s.mu.Unlock()
 		return state(w)
 	})

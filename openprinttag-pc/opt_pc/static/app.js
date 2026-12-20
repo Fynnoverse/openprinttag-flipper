@@ -20,13 +20,15 @@ const STR = {
     bridgeUrl: "Module address",
     bridgeToken: "API token (operate)",
     bridgeKey: "Bridge key (set in the module's options)",
-    bridgeShare: "Let Connect use this Flipper",
+    bridgeShare: "Keep in sync with Connect (share the Flipper, send tags automatically)",
     bridgeLink: "Link",
     bridgeServer: "Server",
     bridgeState: "State",
     bridgeLinkedOnly: "linked",
     bridgeSharing: "Connect uses this Flipper",
     bridgeInsecure: "The address is not https: the token travels unencrypted. Use it only in a network you trust.",
+    bridgeTrust: "Connect uses its own certificate. Trust this certificate? Compare the fingerprint with the one of your Connect server first.",
+    bridgeTrustYes: "Trust this certificate",
     bridgeStart: "Let Connect use this Flipper",
     bridgeStop: "Stop sharing the Flipper",
     bridgePush: "Send tag to Connect",
@@ -137,13 +139,15 @@ const STR = {
     bridgeUrl: "Modul-Adresse",
     bridgeToken: "API-Token (operate)",
     bridgeKey: "Bridge-Schlüssel (in den Modul-Optionen gesetzt)",
-    bridgeShare: "Connect diesen Flipper nutzen lassen",
+    bridgeShare: "Mit Connect synchron halten (Flipper teilen, Tags automatisch senden)",
     bridgeLink: "Verbinden",
     bridgeServer: "Server",
     bridgeState: "Status",
     bridgeLinkedOnly: "verbunden",
     bridgeSharing: "Connect nutzt diesen Flipper",
     bridgeInsecure: "Die Adresse ist nicht https: Das Token wird unverschlüsselt übertragen. Nur in einem vertrauenswürdigen Netz verwenden.",
+    bridgeTrust: "Connect nutzt ein eigenes Zertifikat. Diesem Zertifikat vertrauen? Vergleiche vorher den Fingerabdruck mit dem deines Connect-Servers.",
+    bridgeTrustYes: "Diesem Zertifikat vertrauen",
     bridgeStart: "Connect diesen Flipper nutzen lassen",
     bridgeStop: "Flipper nicht mehr teilen",
     bridgePush: "Tag an Connect senden",
@@ -345,7 +349,7 @@ async function api(path, opts = {}) {
     return r.blob();
   }
   const j = await r.json();
-  if (!j.ok) throw new Error(j.error || t("error"));
+  if (!j.ok) throw Object.assign(new Error(j.error || t("error")), { fingerprint: j.fingerprint });
   return j;
 }
 
@@ -504,10 +508,50 @@ async function bridgeCall(path, body, okText) {
   } catch (e) { toast(e.message, true); }
 }
 
-async function bridgeLink() {
-  const body = { url: $("#bridge-url").value, token: $("#bridge-token").value, key: $("#bridge-key").value, share: $("#bridge-share").checked && connected };
-  const r = await bridgeCall("/api/bridge/link", body, "bridgeLinked");
-  if (r) { $("#bridge-token").value = ""; $("#bridge-key").value = ""; }
+async function bridgeLink(fingerprint = "") {
+  const body = { url: $("#bridge-url").value, token: $("#bridge-token").value, key: $("#bridge-key").value, share: $("#bridge-share").checked, fingerprint };
+  try {
+    const r = await api("/api/bridge/link", { body });
+    renderBridge(r.bridge);
+    toast(t("bridgeLinked"));
+    $("#bridge-token").value = "";
+    $("#bridge-key").value = "";
+  } catch (e) {
+    // Connect Local brings its own certificate: trust exactly the one it shows, once confirmed.
+    if (e.fingerprint && !fingerprint && await askTrust(e.fingerprint)) return bridgeLink(e.fingerprint);
+    toast(e.message, true);
+  }
+}
+
+// A dialog in the page, not confirm(): an app window may suppress the browser's own dialogs.
+function askTrust(fingerprint) {
+  return new Promise((resolve) => {
+    const overlayEl = document.createElement("div");
+    overlayEl.className = "trust-overlay";
+    overlayEl.setAttribute("role", "dialog");
+    overlayEl.setAttribute("aria-modal", "true");
+    const box = document.createElement("div");
+    box.className = "modal trust";
+    const text = document.createElement("p");
+    text.textContent = t("bridgeTrust");
+    const fp = document.createElement("p");
+    fp.className = "mono trust-fp";
+    fp.textContent = "SHA-256: " + fingerprint.toUpperCase().replace(/(..)(?!$)/g, "$1:");
+    const row = document.createElement("div");
+    row.className = "row gap";
+    const done = (answer) => { overlayEl.remove(); resolve(answer); };
+    const yes = document.createElement("button");
+    yes.type = "button"; yes.className = "btn accent"; yes.textContent = t("bridgeTrustYes");
+    yes.onclick = () => done(true);
+    const no = document.createElement("button");
+    no.type = "button"; no.className = "btn"; no.textContent = t("cancel");
+    no.onclick = () => done(false);
+    row.append(yes, no);
+    box.append(text, fp, row);
+    overlayEl.append(box);
+    document.body.append(overlayEl);
+    no.focus();
+  });
 }
 
 async function bridgePull() {
@@ -1040,7 +1084,7 @@ async function init() {
   $("#ble-scan").onclick = bleScan;
   $("#connect").onclick = connect;
   $("#disconnect").onclick = disconnect;
-  $("#bridge-link").onclick = bridgeLink;
+  $("#bridge-link").onclick = () => bridgeLink();
   $("#bridge-toggle").onclick = () => bridgeCall("/api/bridge/share", { on: !(bridgeInfo && bridgeInfo.sharing) });
   $("#bridge-push").onclick = () => bridgeCall("/api/bridge/push", {}, "bridgeSent");
   $("#bridge-pull").onclick = bridgePull;
@@ -1063,4 +1107,6 @@ async function init() {
     if (st && !$("#overlay").hidden && st.device_status) $("#ov-text").textContent = st.device_status;
   }, 1000);
 }
+// Closing the window does not stop the server; tell it, so the tray can say so.
+addEventListener("pagehide", () => navigator.sendBeacon("/api/bye", new Blob(["{}"], { type: "application/json" })));
 init();

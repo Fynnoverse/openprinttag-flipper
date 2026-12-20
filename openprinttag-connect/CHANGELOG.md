@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.7
+
+- The connection card shows the state of the bridge: "Bridge active" with the name of the Flipper of OpenPrintTag PC while it is connected, "Bridge ready" while the bridge key is set and no PC has attached, "Bridge off" without a bridge key. `GET /status` carries `bridge` (`enabled`, `attached`).
+- A tag that OpenPrintTag PC sends (`POST /bridge/tag`) is shown in the editor at once, also when it has the same UID as the tag shown before. Before, only the memory info changed and the fields kept the old data. `GET /status` carries `tag_push`, a counter the page watches.
+- The page shows the module address OpenPrintTag PC asks for (`<Connect address>/api/v1/modules/<namespace>`) with a copy button, and the README gives it in full.
+- Pre-release versions (`x.y.z-rc.1`) are not published any more: Prusa Connect's SDK takes no pre-release and refuses a module that reports one. A release is the merge of `rc` into `main` with a plain `x.y.z`.
+
 ## 0.1.6
 
 - The editor can put a spool on a printer slot or tool: the new section "On the printer" lists the printers and their tools or slots from the Materials module and assigns the spool of the tag to one. A slot that is busy, printing or reports its own filament is refused with the reason shown.

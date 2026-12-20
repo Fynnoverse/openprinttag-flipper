@@ -161,6 +161,9 @@ bridge route also asks for `operate_resource` (`/bridge/pull` `view_resource`). 
 `/bridge/tag` (put a tag into the editor) and `/bridge/pull` (take the editor's tag); the key travels in the body
 as `key`. What the PC sends is checked like a tag from a local Flipper.
 
+The **module address** OpenPrintTag PC asks for is `https://<your Connect host>/api/v1/modules/com.github.aux.fynnoverse.openprinttag-connect`.
+The extension's page shows it ready to copy under the connection card.
+
 ### Docker
 
 - **USB:** `--device /dev/ttyACM0` (Compose: `devices: ["/dev/ttyACM0:/dev/ttyACM0"]`) and
@@ -221,8 +224,9 @@ Prusa's builder builds the extension from source, signs it and uploads it. One-t
 3. Marketplace → *Trusted publishing*: extension id `com.github.aux.fynnoverse.openprinttag-connect`,
    repository `Fynnoverse/openprinttag-flipper`, workflow `release.yml`, environment `release`.
 
-New version: raise `version` in `module.yaml`, add to `CHANGELOG.md`, commit, and publish a GitHub release
-tagged `v<version>` (a pre-release goes to the beta channel).
+New version: raise `version` in `module.yaml` (plain `x.y.z`, no `-rc`: Prusa Connect's SDK takes no
+pre-release version and refuses a module that reports one), add to `CHANGELOG.md`, commit to the branch `rc`
+and merge it into `main` with a pull request. That merge publishes; nothing else does.
 
 ---
 
@@ -385,6 +389,9 @@ zudem `operate_resource` (`/bridge/pull` `view_resource`). Routen: `POST /bridge
 `/bridge/next` (Long-Poll, 8 s), `/bridge/result`, `/bridge/event`, `/bridge/detach`, `/bridge/tag` (Tag in den Editor
 legen) und `/bridge/pull` (Editor-Tag holen); der Schlüssel steht im Body als `key`. Was der PC sendet, wird wie ein Tag eines lokalen Flippers geprüft.
 
+Die **Modul-Adresse**, nach der OpenPrintTag PC fragt, lautet `https://<dein Connect-Host>/api/v1/modules/com.github.aux.fynnoverse.openprinttag-connect`.
+Die Seite der Erweiterung zeigt sie unter der Verbindungskarte zum Kopieren an.
+
 ### Docker
 
 - **USB:** `--device /dev/ttyACM0` (Compose: `devices: ["/dev/ttyACM0:/dev/ttyACM0"]`) und
@@ -453,8 +460,9 @@ Neue Version, immer über den Branch `rc` (Release Candidate):
    (`.github/workflows/rc.yml`), veröffentlicht aber nichts.
 2. Pull Request von `rc` nach `main` öffnen und mergen. Nur so wird veröffentlicht: der Merge startet
    `release.yml`, das die Erweiterung im Marketplace veröffentlicht und danach den Tag `v<version>` samt
-   GitHub-Release (Notizen aus dem CHANGELOG) anlegt. Eine Version mit `-` (z. B. `0.2.0-beta.1`) wird ein
-   Pre-Release im Beta-Kanal.
+   GitHub-Release (Notizen aus dem CHANGELOG) anlegt. Die Version muss ein schlichtes `x.y.z` sein: eine
+   Version mit `-` (z. B. `0.2.0-rc.1`) wird abgelehnt, weil das SDK von Prusa Connect keine Pre-Release-Version
+   kennt und ein Modul, das eine meldet, abweist.
 3. Kein anderer Branch kann veröffentlichen: die Umgebung `release` lässt nur `main` zu. In den
    Branch-Regeln für `main` den Check `only-from-rc` als Pflicht setzen, dann nimmt `main` nur Pull Requests
    von `rc` an.

@@ -10,6 +10,7 @@
     CardHeader,
     CardTitle,
     FaultAlert,
+    Input,
     PageHeader,
   } from '@prusa/connect-ui/primitives';
 
@@ -34,6 +35,17 @@
   const host = heldHost();
   const t = host.t;
   const api = apiOn(host);
+  const moduleAddress = `${window.location.origin}/api/v1/modules/${host.namespace}`;
+  let addressCopied = $state(false);
+  async function copyAddress() {
+    try {
+      await navigator.clipboard.writeText(moduleAddress);
+      addressCopied = true;
+      setTimeout(() => (addressCopied = false), 2000);
+    } catch {
+      // No clipboard access (plain http): the field can still be selected by hand.
+    }
+  }
 
   const GROUPS: [string, string[]][] = [
     ['material', ['material_class', 'material_type', 'material_name', 'brand_name', 'material_abbreviation']],
@@ -116,6 +128,7 @@
   // "Read tag" / "Write tag" picked on the Flipper itself (a write was already
   // confirmed there). Each request is handled once.
   let lastRequest = 0;
+  let lastPush: number | undefined;
   const handleFlipperRequest = async (s: State) => {
     const req = s.flipper_request;
     if (!req || req.id === lastRequest) return;
@@ -134,6 +147,15 @@
       const finished = !!prev?.job.running && !s.job.running && s.job.seq === prev.job.seq;
       st = s;
       void handleFlipperRequest(s);
+      // A tag OpenPrintTag PC sends replaces what the editor shows, also when its UID is the same.
+      if (s.tag_push !== undefined) {
+        if (lastPush !== undefined && s.tag_push !== lastPush && s.tag) {
+          loadTag(s);
+          loaded = true;
+          say(t('openprinttag.tag.fromPc'));
+        }
+        lastPush = s.tag_push;
+      }
       // The editor takes the tag once at the start and after every good read;
       // after a write it keeps what the person typed.
       if (s.tag && (!loaded || (finished && s.job.kind === 'read' && !s.job.error))) {
@@ -733,7 +755,29 @@
             <Button variant="secondary" disabled={!st?.connected} onclick={() => act(api.disconnect)}>{t('openprinttag.conn.disconnect')}</Button>
           </div>
           {#if st?.status && !st.connected}<p class="text-xs text-muted-foreground">{statusText(st.status)}</p>{/if}
+          {#if st?.bridge}
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              {#if st.bridge.attached}
+                <Badge variant="success">{t('openprinttag.bridge.active')}</Badge>
+                <span class="min-w-0 text-muted-foreground">{t('openprinttag.bridge.activeText', { name: (st.transport ?? '').replace(/^bridge:/, '') })}</span>
+              {:else if st.bridge.enabled}
+                <Badge variant="outline">{t('openprinttag.bridge.ready')}</Badge>
+                <span class="min-w-0 text-muted-foreground">{t('openprinttag.bridge.readyText')}</span>
+              {:else}
+                <Badge variant="outline">{t('openprinttag.bridge.off')}</Badge>
+                <span class="min-w-0 text-muted-foreground">{t('openprinttag.bridge.offText')}</span>
+              {/if}
+            </div>
+          {/if}
           <p class="text-xs text-muted-foreground">{t('openprinttag.conn.bridgeHint')}</p>
+          <p class="text-xs font-medium">{t('openprinttag.conn.bridgeAddress')}</p>
+          <div class="flex gap-2">
+            <Input
+              class="flex-1 font-mono"
+              readonly value={moduleAddress} aria-label={t('openprinttag.conn.bridgeAddress')}
+              onfocus={(e: FocusEvent) => (e.currentTarget as HTMLInputElement).select()} />
+            <Button variant="secondary" onclick={copyAddress}>{addressCopied ? t('openprinttag.conn.copied') : t('openprinttag.conn.copy')}</Button>
+          </div>
         </CardContent>
       </Card>
 

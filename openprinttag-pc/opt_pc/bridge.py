@@ -21,9 +21,12 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import ipaddress
 import json
 import logging
+import re
+import ssl
 from urllib.parse import urlsplit
 
 import aiohttp
@@ -40,6 +43,42 @@ MAX_BODY = 256 * 1024
 
 class BridgeError(Exception):
     """A bridge call failed; the text is for the person using the page."""
+
+
+class CertError(BridgeError):
+    """The server's certificate is not trusted (Connect Local brings its own, self-signed one).
+
+    `fingerprint` is the SHA-256 of the certificate the server showed, as hex, so the page
+    can ask the person to trust exactly that certificate.
+    """
+
+    def __init__(self, text: str, fingerprint: str = ""):
+        super().__init__(text)
+        self.fingerprint = fingerprint
+
+
+def parse_fingerprint(text: str) -> bytes | None:
+    """SHA-256 as 64 hex digits (colons and spaces allowed); None when empty, ValueError otherwise."""
+    text = re.sub(r"[\s:]", "", text or "")
+    if not text:
+        return None
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", text):
+        raise BridgeError("The certificate fingerprint must be a SHA-256 value (64 hex digits).")
+    return bytes.fromhex(text)
+
+
+async def peer_fingerprint(url: str) -> str:
+    """SHA-256 (hex) of the certificate the server at `url` shows. Nothing is sent to it."""
+    parts = urlsplit(url)
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE  # only to read the certificate; the person confirms it
+    _, writer = await asyncio.wait_for(asyncio.open_connection(parts.hostname, parts.port or 443, ssl=context), 10)
+    try:
+        der = writer.get_extra_info("ssl_object").getpeercert(binary_form=True)
+    finally:
+        writer.close()
+    return hashlib.sha256(der).hexdigest()
 
 
 def clean_url(url: str) -> str:
@@ -72,6 +111,7 @@ class Bridge:
         self.url: str | None = None
         self.token: str | None = None
         self.key: str | None = None  # the bridge key set in the module's options
+        self.fingerprint: bytes | None = None  # the trusted certificate of the server, if pinned
         self.session: str | None = None  # set while the Flipper works for Connect
         self.error: str = ""
         self._http: aiohttp.ClientSession | None = None
@@ -80,6 +120,9 @@ class Bridge:
         self._device = None
         self._name = "PC"
         self._restore = None
+        # In sync with Connect: the Flipper is shared whenever it is connected, and a tag
+        # this computer reads, loads or writes goes to Connect's editor by itself.
+        self.auto = False
 
     # ------------------------------------------------------------ state --
 
@@ -96,6 +139,8 @@ class Bridge:
             "linked": self.linked,
             "url": self.url,
             "insecure": bool(self.url) and not is_secure(self.url),
+            "pinned": self.fingerprint is not None,
+            "auto": self.auto,
             "sharing": self.sharing,
             "error": self.error,
         }
@@ -104,7 +149,9 @@ class Bridge:
 
     async def _client(self) -> aiohttp.ClientSession:
         if self._http is None or self._http.closed:
-            self._http = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=CALL_TIMEOUT))
+            # A pinned certificate replaces the CA check: the server must show exactly it.
+            connector = aiohttp.TCPConnector(ssl=aiohttp.Fingerprint(self.fingerprint)) if self.fingerprint else None
+            self._http = aiohttp.ClientSession(connector=connector, timeout=aiohttp.ClientTimeout(total=CALL_TIMEOUT))
         return self._http
 
     async def _call(self, method: str, path: str, body: dict | None = None, timeout: float = CALL_TIMEOUT) -> dict:
@@ -145,14 +192,26 @@ class Bridge:
                 return data
         except asyncio.TimeoutError:
             raise BridgeError("Connect did not answer in time.")
+        except aiohttp.ServerFingerprintMismatch:
+            raise BridgeError("The certificate of Connect is not the one you trusted. Link again to check it.")
+        except aiohttp.ClientConnectorCertificateError:
+            try:
+                shown = await peer_fingerprint(self.url)
+            except (OSError, asyncio.TimeoutError, ssl.SSLError, AttributeError):
+                shown = ""
+            raise CertError("Connect uses a certificate that is not trusted (Connect Local brings its own).", shown)
         except aiohttp.ClientError as e:
             raise BridgeError(f"Connect cannot be reached: {e.__class__.__name__}")
 
     # ------------------------------------------------------------- link --
 
-    async def link(self, url: str, token: str, key: str):
-        """Remember the address, the token and the bridge key after Connect has accepted them."""
+    async def link(self, url: str, token: str, key: str, fingerprint: str = ""):
+        """Remember the address, the token and the bridge key after Connect has accepted them.
+
+        `fingerprint` (SHA-256 of the server's certificate) trusts that one certificate,
+        for a Connect that brings its own."""
         url = clean_url(url)
+        pinned = parse_fingerprint(fingerprint)
         token, key = (token or "").strip(), (key or "").strip()
         if not token:
             raise BridgeError("Enter the API token.")
@@ -160,14 +219,21 @@ class Bridge:
             raise BridgeError("Enter the bridge key.")
         if self.sharing:
             await self.unshare()
-        self.url, self.token, self.key = url, token, key
+        await self._drop_client()  # a session keeps the certificate rule it was made with
+        self.url, self.token, self.key, self.fingerprint = url, token, key, pinned
         try:
             # The token and the key are checked by a route that changes nothing.
             await self._call("POST", "/bridge/check")
         except BridgeError:
-            self.url = self.token = self.key = None
+            self.url = self.token = self.key = self.fingerprint = None
+            await self._drop_client()
             raise
         self.error = ""
+
+    async def _drop_client(self):
+        if self._http and not self._http.closed:
+            await self._http.close()
+        self._http = None
 
     def preset(self, url: str, token: str, key: str):
         """Address, token and key from the environment; they are tried at first use."""
@@ -175,11 +241,32 @@ class Bridge:
 
     async def unlink(self):
         await self.unshare()
-        self.url = self.token = self.key = None
+        self.url = self.token = self.key = self.fingerprint = None
+        self.auto = False
         self.error = ""
-        if self._http and not self._http.closed:
-            await self._http.close()
-        self._http = None
+        await self._drop_client()
+
+    # ----------------------------------------------------------- in sync --
+
+    async def follow_device(self, device):
+        """In sync: a Flipper that just connected is shared with Connect at once."""
+        if not (self.linked and self.auto) or self.sharing:
+            return
+        try:
+            await self.share(device)
+        except BridgeError as e:
+            self.error = str(e)
+
+    async def sync_tag(self, image: bytes | None, uid: bytes | None, block_count: int, block_size: int):
+        """In sync: a tag this computer just got goes to Connect's editor. A failure is shown
+        on the page; it never fails the read or the write that caused it."""
+        if not (self.linked and self.auto) or image is None:
+            return
+        try:
+            await self.push(image, uid, block_count, block_size)
+            self.error = ""
+        except BridgeError as e:
+            self.error = str(e)
 
     # ------------------------------------------------------ tag exchange --
 

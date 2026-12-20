@@ -71,6 +71,10 @@ export interface State {
   job: Job;
   tag: TagView | null;
   persistent: boolean;
+  /** Counts the tags OpenPrintTag PC put into the editor; a change means a new tag to show. */
+  tag_push?: number;
+  /** enabled: a bridge key is set; attached: a Flipper of OpenPrintTag PC is the device now. */
+  bridge?: { enabled: boolean; attached: boolean };
   can_pair?: boolean;
   pin_wanted?: boolean;
   /** Read or write picked on the Flipper itself; a write was confirmed there. */

@@ -236,6 +236,46 @@ def test_tags_travel_both_ways():
     run_with_connect(go)
 
 
+def test_in_sync_shares_the_flipper_and_sends_tags_by_itself():
+    async def go(fake, b, url):
+        dev = FakeDevice()
+        await b.link(url, FakeConnect.TOKEN, FakeConnect.KEY)
+
+        # Not in sync: a connecting Flipper stays private, a tag stays here.
+        await b.follow_device(dev)
+        await b.sync_tag(bytes(8), bytes.fromhex("0102"), 2, 4)
+        assert not fake.attached and fake.pushed is None and not b.sharing
+
+        b.auto = True
+        await b.sync_tag(None, None, 2, 4)  # nothing to send
+        assert fake.pushed is None
+        await b.sync_tag(bytes(8), bytes.fromhex("0102"), 2, 4)
+        assert fake.pushed["uid"] == "0102"
+        await b.follow_device(dev)
+        assert fake.attached and b.sharing and b.info()["auto"] is True
+
+        # A second tag with the same UID goes out as well.
+        fake.pushed = None
+        await b.sync_tag(bytes([1] * 8), bytes.fromhex("0102"), 2, 4)
+        assert fake.pushed["data"] == base64.b64encode(bytes([1] * 8)).decode()
+
+        await b.unlink()
+        assert b.auto is False
+
+    run_with_connect(go)
+
+
+def test_a_failed_sync_is_shown_and_does_not_raise():
+    async def go(fake, b, url):
+        await b.link(url, FakeConnect.TOKEN, FakeConnect.KEY)
+        b.auto = True
+        b.key = "wrong-key-0123456789"  # Connect now refuses the calls
+        await b.sync_tag(bytes(8), None, 2, 4)  # must not raise
+        assert b.error
+
+    run_with_connect(go)
+
+
 def test_a_redirect_does_not_carry_the_token():
     async def go(fake, b, url):
         # The fake answers /m/status; point the bridge at a path that redirects.

@@ -8,15 +8,9 @@ dir=openprinttag-connect
 notes=${1:?usage: release-info.sh <notes-file>}
 
 version=$(sed -n -E 's/^version:[[:space:]]*"?([^"[:space:]#]+)"?[[:space:]]*(#.*)?$/\1/p' "$dir/module.yaml" | head -n1)
-if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-  echo "::error file=$dir/module.yaml::version '$version' is not x.y.z (e.g. 0.1.6)" >&2
+if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "::error file=$dir/module.yaml::version '$version' is not x.y.z (e.g. 0.1.6). A pre-release version (with a '-') is not published: Prusa Connect's SDK takes no pre-release, a module that reports one is refused." >&2
   exit 1
-fi
-
-if [[ -n ${NOTES_OPTIONAL:-} ]]; then
-  : > "$notes"
-  echo "$version"
-  exit 0
 fi
 
 awk -v h="## $version" '

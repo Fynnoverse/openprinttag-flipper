@@ -4,7 +4,7 @@
 name: openprinttag
 title: OpenPrintTag (Flipper Zero)
 kind: sink
-version: 0.1.6-rc.1
+version: 0.1.7
 license: GPL-3.0-or-later
 summary: >-
   Read, edit and write Prusa OpenPrintTag NFC filament tags (NFC-V, ISO 15693) with a Flipper Zero connected to the
