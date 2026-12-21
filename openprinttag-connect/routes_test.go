@@ -88,6 +88,22 @@ func TestLinkKeys(t *testing.T) {
 	if got := s.links.Links["uid-ab"].Tag; got == nil || got.Main["material_name"] != "x" {
 		t.Fatalf("saved tag = %+v", got)
 	}
+	// A later save without a UID keeps the saved one.
+	call(t, h, "PUT", "/links/uid-ab", `{"spool_id":3,"tag":{"main":{"material_name":"x"},"uid":"E004010800000001"}}`, "user:1")
+	call(t, h, "PUT", "/links/uid-ab", `{"spool_id":3,"tag":{"main":{"material_name":"x"}}}`, "user:1")
+	if got := s.links.Links["uid-ab"].Tag.UID; got != "E004010800000001" {
+		t.Fatalf("saved UID = %q", got)
+	}
+	// New data for a spool's tag carries its UID.
+	if w := call(t, h, "POST", "/new", `{"uid":"E004010800000001"}`, "user:1"); w.Code != http.StatusOK {
+		t.Fatalf("new with uid: %d %s", w.Code, w.Body)
+	}
+	if got := s.currentTag(); got.Source != "spool" || len(got.UID) != 8 {
+		t.Fatalf("tag = %+v", got)
+	}
+	if w := call(t, h, "POST", "/new", `{"uid":"zz"}`, "user:1"); w.Code != http.StatusBadRequest {
+		t.Fatalf("new with a bad uid: %d", w.Code)
+	}
 	big := `{"spool_id":3,"tag":{"main":{"material_name":"` + strings.Repeat("x", maxSavedTag) + `"}}}`
 	if w := call(t, h, "PUT", "/links/uid-ab", big, "user:1"); w.Code != http.StatusBadRequest {
 		t.Fatalf("too large tag: %d", w.Code)

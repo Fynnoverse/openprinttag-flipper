@@ -110,10 +110,15 @@
   // ------------------------------------------------------------ loading --
   const loadTag = (s: State) => {
     const d = s.tag?.decoded;
-    main = structuredClone(d?.ok ? (d.main ?? {}) : { material_class: 'FFF' });
-    aux = structuredClone(d?.ok ? (d.aux ?? {}) : {});
+    // $state.snapshot, not structuredClone: s may be the reactive st, which cannot be cloned.
+    main = d?.ok ? $state.snapshot(d.main ?? {}) : { material_class: 'FFF' };
+    aux = d?.ok ? $state.snapshot(d.aux ?? {}) : {};
     preview = d;
+    showLinked();
   };
+
+  // The spool list shows the spool the tag in the editor belongs to.
+  const showLinked = () => (pickSpool = linked ? String(linked.spool_id) : '');
 
   // The server reports its state in English words; show them in the page's language.
   const statusKeys: Record<string, string> = {
@@ -484,7 +489,7 @@
   // ----------------------------------------------------------- materials --
   const linkKey = $derived.by(() => {
     if (typeof main.instance_uuid === 'string' && main.instance_uuid) return main.instance_uuid.toLowerCase();
-    if (st?.tag?.uid && st.tag.source === 'tag') return `uid-${st.tag.uid.toLowerCase()}`;
+    if (st?.tag?.uid && (st.tag.source === 'tag' || st.tag.source === 'spool')) return `uid-${st.tag.uid.toLowerCase()}`;
     return undefined;
   });
   const linked = $derived(linkKey ? links[linkKey] : undefined);
@@ -530,15 +535,18 @@
     return out;
   };
 
+  // The UID of the chip the editor stands for; a loaded file names none.
+  const chipUid = () => (st?.tag && st.tag.source !== 'file' ? st.tag.uid : undefined);
+
   // The line a spool's notes name its tag by.
   const tagNote = (key: string) => {
-    const uid = st?.tag?.source === 'tag' ? st.tag.uid : undefined;
+    const uid = chipUid();
     const uuid = key.startsWith('uid-') ? undefined : key;
     return `NFC-Tag: ${[uid ?? (uuid ? undefined : key.slice(4)), uuid].filter(Boolean).join(' · ')}`;
   };
 
   // The fields to keep with a link; a blank tag must not replace saved ones.
-  const tagData = () => (main.material_type || main.material_name ? { main, aux } : undefined);
+  const tagData = () => (main.material_type || main.material_name ? { main, aux, uid: chipUid() } : undefined);
 
   // Keeps what a linked tag holds, so the editor can be filled without it.
   const keepTag = async () => {
@@ -695,30 +703,40 @@
     }
   };
 
-  // Fills the editor with the saved tag of a spool, or else with what Materials
+  // Loads a spool picked in the list: its saved tag, or else what Materials
   // knows of it, ready to write. Works without a tag.
-  const fillFromSpool = async () => {
-    const s = spools?.find((x) => x.id === Number(pickSpool));
-    if (!s) return;
-    if (!st?.tag) {
-      await startNew();
-      if (!st?.tag) return;
-    }
-    loaded = true;
+  const fillFromSpool = async (id: number) => {
+    const s = spools?.find((x) => x.id === id);
+    if (!s || busy) return;
     const [key, saved] =
       Object.entries(links)
         .filter(([, l]) => l.spool_id === s.id)
         .sort(([, x], [, y]) => y.updated.localeCompare(x.updated))[0] ?? [];
+    const keyUid = key?.startsWith('uid-') ? key.slice(4).toUpperCase() : undefined;
+    // A tag just read and linked to no spool yet stays the one to write and
+    // link; otherwise the editor moves to the spool's own tag.
+    const inHand = st?.tag?.source === 'tag' && !linked;
+    const instance = inHand ? main.instance_uuid : (saved?.tag?.main.instance_uuid ?? (keyUid ? undefined : key));
+    if (!inHand) {
+      await act(() => api.newData(saved?.tag?.uid ?? keyUid));
+      if (fault || !st?.tag) return;
+    }
+    loaded = true;
+    const done = () => {
+      if (instance) main.instance_uuid = instance;
+      else delete main.instance_uuid;
+      takeWeight(s);
+      say(t('openprinttag.mat.filled', { id: s.id }));
+      changed();
+    };
     if (saved?.tag) {
       const tag = $state.snapshot(saved.tag);
       main = tag.main;
       aux = tag.aux;
-      takeWeight(s);
-      say(t('openprinttag.mat.filled', { id: s.id }));
-      changed();
+      done();
       return;
     }
-    const next: Values = { ...main };
+    const next: Values = { material_class: 'FFF' };
     const put = (k: string, v: unknown) => {
       if (v !== undefined && v !== null && v !== '' && byName[k]) next[k] = v;
     };
@@ -737,11 +755,9 @@
     put('actual_full_length', s.length_mm);
     if (/^[0-9a-f-]{36}$/i.test(s.material_uuid)) put('material_uuid', s.material_uuid);
     if (s.package_uuid && /^[0-9a-f-]{36}$/i.test(s.package_uuid)) put('package_uuid', s.package_uuid);
-    if (key && !key.startsWith('uid-')) put('instance_uuid', key);
     main = next;
-    takeWeight(s);
-    say(t('openprinttag.mat.filled', { id: s.id }));
-    changed();
+    aux = {};
+    done();
   };
 
   const writeTag = async () => {
@@ -942,14 +958,16 @@
                 <Button class={WRAP} size="sm" disabled={!linkKey} onclick={addSpool}>{t('openprinttag.mat.add')}</Button>
               {/if}
             {/if}
-            <select class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm" bind:value={pickSpool}>
+            <select class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm"
+              bind:value={pickSpool}
+              disabled={busy}
+              onchange={(e) => void fillFromSpool(Number(e.currentTarget.value))}>
               <option value="">{t('openprinttag.mat.pick')}</option>
               {#each spools ?? [] as s (s.id)}
                 <option value={String(s.id)}>{spoolOption(s)}</option>
               {/each}
             </select>
             <div class="flex flex-wrap gap-2">
-              <Button class={WRAP} size="sm" variant="secondary" disabled={!pickSpool || busy} onclick={fillFromSpool}>{t('openprinttag.mat.fromSpool')}</Button>
               {#if st?.tag && !linked}
                 <Button class={WRAP} size="sm" variant="secondary" disabled={!pickSpool || !linkKey} onclick={linkTo}>{t('openprinttag.mat.link')}</Button>
               {/if}

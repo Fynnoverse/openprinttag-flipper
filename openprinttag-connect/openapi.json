@@ -336,6 +336,18 @@
               }
             }
           }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Optionally uid: the UID, in hex, of the tag the data stands for; a same_tag_only write then goes to that tag only.",
+                "additionalProperties": true
+              }
+            }
+          }
         }
       }
     },
@@ -748,7 +760,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "description": "spool_id, and optionally tag: the fields of the tag (main and aux, at most 16 KiB of JSON), kept so the editor can be filled without it. Without tag, what the link held for the same spool stays.",
+                "description": "spool_id, and optionally tag: main, aux and uid of the tag, at most 16 KiB of JSON, kept so the editor can be filled without it. What a later call leaves out stays for the same spool.",
                 "additionalProperties": true
               }
             }

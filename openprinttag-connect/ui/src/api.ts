@@ -48,7 +48,7 @@ export interface Decoded {
   remaining_weight?: number | null;
 }
 export interface TagView {
-  source: 'tag' | 'file' | 'new';
+  source: 'tag' | 'file' | 'new' | 'spool';
   uid?: string;
   size?: number;
   block_count: number;
@@ -153,7 +153,10 @@ export interface Link {
   spool_id: number;
   updated: string;
   // The tag's fields, kept so the editor can be filled without the tag.
-  tag?: Edit;
+  tag?: SavedTag;
+}
+export interface SavedTag extends Edit {
+  uid?: string | undefined;
 }
 
 const op = (namespace: string, method: Method, path: string, body = false): Operation => ({
@@ -187,13 +190,13 @@ export const apiOn = (host: ModuleHost) => {
       own('POST', '/write', { body: { ...edit, same_tag_only: sameTagOnly } }) as Promise<State>,
     cancel: () => own('POST', '/cancel', { body: {} }) as Promise<State>,
     reject: (text: string) => own('POST', '/reject', { body: { text } }) as Promise<State>,
-    newData: () => own('POST', '/new', { body: {} }) as Promise<State>,
+    newData: (uid?: string) => own('POST', '/new', { body: { uid } }) as Promise<State>,
     importFile: (name: string, data: string) =>
       own('POST', '/import', { body: { name, data } }) as Promise<State>,
     encode: (edit: Edit) => own('POST', '/encode', { body: edit }) as Promise<{ image: string; decoded: Decoded }>,
     uuids: (main: Values) => own('POST', '/uuids', { body: { main } }) as Promise<{ uuids: Record<string, string> }>,
     links: () => own('GET', '/links') as Promise<{ links: Record<string, Link> }>,
-    putLink: (key: string, spoolId: number, tag?: Edit) =>
+    putLink: (key: string, spoolId: number, tag?: SavedTag) =>
       own('PUT', '/links/{key}', { path: { key }, body: { spool_id: spoolId, tag } }),
     deleteLink: (key: string) => own('DELETE', '/links/{key}', { path: { key } }),
 

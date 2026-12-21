@@ -120,6 +120,7 @@ type link struct {
 type savedTag struct {
 	Main map[string]any `json:"main"`
 	Aux  map[string]any `json:"aux"`
+	UID  string         `json:"uid,omitempty"`
 }
 
 type server struct {
@@ -479,6 +480,7 @@ type fields struct {
 	Data        string         `json:"data"`
 	SpoolID     int64          `json:"spool_id"`
 	Tag         *savedTag      `json:"tag"`
+	UID         string         `json:"uid"`
 	PIN         string         `json:"pin"`
 	Text        string         `json:"text"`
 }
@@ -745,7 +747,7 @@ func (s *server) routes() http.Handler {
 		cur := s.currentTag()
 		img, enc := encodeTag(cur, body)
 		var uid []byte
-		if body.SameTagOnly && cur != nil && cur.Source == "tag" {
+		if body.SameTagOnly && cur != nil && (cur.Source == "tag" || cur.Source == "spool") {
 			uid = cur.UID
 		}
 		bc, bs := geometry(cur)
@@ -804,9 +806,24 @@ func (s *server) routes() http.Handler {
 		return state(w)
 	})
 
-	handle("POST /new", actionOperate, func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
+	// With a UID the empty data stands for that tag, as when a spool's saved tag
+	// is loaded: a same_tag_only write then goes to it and no other.
+	handle("POST /new", actionOperate, func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+		body, bad := readBody(r)
+		if bad != nil {
+			return bad
+		}
+		t := &tagState{Source: "new", BlockCount: 80, BlockSize: 4}
+		if body.UID != "" {
+			uid, err := hex.DecodeString(body.UID)
+			if err != nil || len(uid) > 16 {
+				return BadRequest.New("uid is not a tag's UID").
+					With(fault.StringParam("reason", "up to 16 bytes as hex digits"))
+			}
+			t.Source, t.UID = "spool", uid
+		}
 		s.mu.Lock()
-		s.tag = &tagState{Source: "new", BlockCount: 80, BlockSize: 4}
+		s.tag = t
 		s.mu.Unlock()
 		return state(w)
 	})
@@ -909,8 +926,12 @@ func (s *server) routes() http.Handler {
 				With(fault.StringParam("reason", fmt.Sprintf("at most %d links; remove some first", maxLinks)))
 		}
 		l := link{SpoolID: body.SpoolID, Updated: time.Now().UTC(), Tag: body.Tag}
-		if l.Tag == nil && old.SpoolID == l.SpoolID {
-			l.Tag = old.Tag
+		if old.SpoolID == l.SpoolID && old.Tag != nil {
+			if l.Tag == nil {
+				l.Tag = old.Tag
+			} else if l.Tag.UID == "" {
+				l.Tag.UID = old.Tag.UID
+			}
 		}
 		s.links.Links[key] = l
 		if err := s.saveLinksLocked(); err != nil {
