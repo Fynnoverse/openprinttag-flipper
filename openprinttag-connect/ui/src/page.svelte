@@ -47,6 +47,9 @@
     }
   }
 
+  // The library's buttons keep one line at a fixed height; long labels here must wrap.
+  const WRAP = 'h-auto! max-w-full shrink! py-2 text-center whitespace-normal!';
+
   const GROUPS: [string, string[]][] = [
     ['material', ['material_class', 'material_type', 'material_name', 'brand_name', 'material_abbreviation']],
     ['color', ['primary_color', 'primary_color_ral', 'primary_color_lab', 'transmission_distance',
@@ -87,6 +90,8 @@
   let links = $state<Record<string, { spool_id: number }>>({});
   let pickSpool = $state('');
   let printers = $state<Printer[]>([]);
+  // Also the printers the caller may only watch, to name where a spool is.
+  let allPrinters = $state<Printer[]>([]);
   let printerId = $state(localStorage.getItem('openprinttag.printer') ?? '');
   let tools = $state<Tool[]>([]);
   let slot = $state('');
@@ -198,10 +203,11 @@
     api.brands().then((b) => (brands = b), () => (brands = []));
     api.printers().then(
       (list) => {
+        allPrinters = list;
         printers = list.filter((p) => p.may_operate);
         if (!printers.some((p) => p.id === printerId)) printerId = printers[0]?.id ?? '';
       },
-      () => (printers = []),
+      () => (allPrinters = printers = []),
     );
   };
 
@@ -565,6 +571,21 @@
     const what = tool.assignment?.material_name || tool.assignment?.abbreviation || tool.reported?.abbreviation;
     return `${tool.kind === 'slot' ? t('openprinttag.slot.slot') : t('openprinttag.slot.tool')} ${n}${what ? ` · ${what}` : ''}`;
   };
+  // "Printer · Slot 1" for a spool on a printer, "" for one that is not.
+  const placeOf = (spool: Spool) => {
+    const on = spool.tool;
+    if (!on || on.gone) return '';
+    const [head, sub] = on.tool_id.split('.');
+    const where = `${t(sub === undefined ? 'openprinttag.slot.tool' : 'openprinttag.slot.slot')} ${String(Number(sub ?? head) + 1)}`;
+    const name = allPrinters.find((p) => p.id === on.device_id)?.name;
+    return name ? `${name} · ${where}` : where;
+  };
+  const grams = (g: number | undefined) => (g === undefined ? '?' : Math.round(g));
+  const spoolOption = (s: Spool) => {
+    const left = s.remaining_weight_g === undefined ? '' : `, ${String(grams(s.remaining_weight_g))} g`;
+    const place = placeOf(s);
+    return `#${s.id} ${s.brand_name} ${s.material_name} (${s.type}${left})${place ? ` · ${place}` : ''}`;
+  };
   const reasonText = (reason: string) => {
     const k = `openprinttag.slot.reason.${reason}`;
     const v = t(k);
@@ -584,6 +605,7 @@
       const next = tools.slice(at + 1).find((x) => !x.assign);
       await loadTools(printerId);
       slot = next?.id ?? '';
+      loadMaterials();
     } catch (thrown) {
       failed(thrown);
     }
@@ -621,7 +643,7 @@
     aux = { ...aux, consumed_weight: Math.max(0, Math.round((full - left) * 10) / 10) };
     changed();
     if (write) await writeTag();
-    else say(t('openprinttag.mat.pulled', { weight: left }));
+    else say(t('openprinttag.mat.pulled', { weight: grams(left) }));
   };
 
   const syncRemaining = async () => {
@@ -685,16 +707,16 @@
   {/if}
 
   <div class="grid gap-4 lg:grid-cols-[320px_1fr]">
-    <div class="flex flex-col gap-4">
+    <div class="flex min-w-0 flex-col gap-4">
       <!-- connection -->
       <Card>
         <CardHeader>
           <CardTitle class="flex flex-wrap items-center justify-between gap-2">
             {t('openprinttag.conn.title')}
             {#if st?.connected}
-              <Badge variant="success" class="max-w-full min-w-0 truncate" title={t('openprinttag.conn.connected', { transport: st.transport ?? '' })}
-                >{t('openprinttag.conn.connected', { transport: st.transport ?? '' })}</Badge
-              >
+              <Badge variant="success" class="max-w-full min-w-0" title={t('openprinttag.conn.connected', { transport: st.transport ?? '' })}>
+                <span class="min-w-0 truncate">{t('openprinttag.conn.connected', { transport: st.transport ?? '' })}</span>
+              </Badge>
             {:else}
               <Badge variant="outline">{t('openprinttag.conn.disconnected')}</Badge>
             {/if}
@@ -702,8 +724,8 @@
         </CardHeader>
         <CardContent class="flex flex-col gap-3">
           <div class="grid grid-cols-2 gap-1 rounded-md border p-1">
-            <Button size="sm" variant={mode === 'usb' ? 'default' : 'ghost'} onclick={() => (mode = 'usb')}>{t('openprinttag.conn.usb')}</Button>
-            <Button size="sm" variant={mode === 'ble' ? 'default' : 'ghost'} onclick={() => (mode = 'ble')}>{t('openprinttag.conn.ble')}</Button>
+            <Button class={WRAP} size="sm" variant={mode === 'usb' ? 'default' : 'ghost'} onclick={() => (mode = 'usb')}>{t('openprinttag.conn.usb')}</Button>
+            <Button class={WRAP} size="sm" variant={mode === 'ble' ? 'default' : 'ghost'} onclick={() => (mode = 'ble')}>{t('openprinttag.conn.ble')}</Button>
           </div>
           {#if mode === 'usb'}
             <label class="text-xs text-muted-foreground" for="opt-port">{t('openprinttag.conn.port')}</label>
@@ -715,7 +737,7 @@
                   <option value="">{t('openprinttag.conn.none')}</option>
                 {/each}
               </select>
-              <Button size="sm" variant="secondary" onclick={() => api.ports().then((r) => (ports = r.ports), failed)}>{t('openprinttag.conn.refresh')}</Button>
+              <Button class={WRAP} size="sm" variant="secondary" onclick={() => api.ports().then((r) => (ports = r.ports), failed)}>{t('openprinttag.conn.refresh')}</Button>
             </div>
           {:else}
             <label class="text-xs text-muted-foreground" for="opt-ble">{t('openprinttag.conn.device')}</label>
@@ -727,7 +749,7 @@
                   <option value="">{t('openprinttag.conn.none')}</option>
                 {/each}
               </select>
-              <Button size="sm" variant="secondary" pending={scanning} onclick={scan}>{scanning ? t('openprinttag.conn.scanning') : t('openprinttag.conn.scan')}</Button>
+              <Button class={WRAP} size="sm" variant="secondary" pending={scanning} onclick={scan}>{scanning ? t('openprinttag.conn.scanning') : t('openprinttag.conn.scan')}</Button>
             </div>
             {#if st?.can_pair}
               <p class="text-xs text-muted-foreground">{t('openprinttag.conn.bleHintPair')}</p>
@@ -747,7 +769,7 @@
               <p class="text-xs text-muted-foreground">{t('openprinttag.conn.bleHint')}</p>
             {/if}
           {/if}
-          <div class="flex gap-2">
+          <div class="flex flex-wrap gap-2">
             <Button pending={busy && st?.job.kind === 'connect'} disabled={busy} onclick={connect}>{t('openprinttag.conn.connect')}</Button>
             {#if mode === 'ble' && st?.can_pair}
               <Button variant="secondary" pending={busy && st?.job.kind === 'pair'} disabled={busy || !bleAddr} onclick={pair}>{t('openprinttag.conn.pair')}</Button>
@@ -818,7 +840,7 @@
               <dt class="text-muted-foreground">{t('openprinttag.tag.source')}</dt>
               <dd>{t(`openprinttag.tag.src.${st.tag.source}`)}</dd>
               <dt class="text-muted-foreground">{t('openprinttag.tag.uid')}</dt>
-              <dd class="font-mono">{st.tag.uid ?? '–'}</dd>
+              <dd class="min-w-0 font-mono break-all">{st.tag.uid ?? '–'}</dd>
               <dt class="text-muted-foreground">{t('openprinttag.tag.size')}</dt>
               <dd>{st.tag.size ? `${st.tag.size} B (${st.tag.block_count} × ${st.tag.block_size})` : '320 B (SLIX2)'}</dd>
             </dl>
@@ -845,54 +867,57 @@
             {#if st?.tag}
               {#if linked}
                 <p>{t('openprinttag.mat.linked', { id: linked.spool_id })}
-                  {#if linkedSpool}<span class="text-muted-foreground"> · {linkedSpool.brand_name} {linkedSpool.material_name} · {linkedSpool.remaining_weight_g ?? '?'} g</span>{/if}
+                  {#if linkedSpool}<span class="text-muted-foreground"> · {linkedSpool.brand_name} {linkedSpool.material_name} · {grams(linkedSpool.remaining_weight_g)} g</span>{/if}
                 </p>
                 {#if linkedSpool}
+                  {#if placeOf(linkedSpool)}
+                    <p class="text-xs font-medium">{t('openprinttag.mat.place', { place: placeOf(linkedSpool) })}</p>
+                  {/if}
                   <p class="text-xs text-muted-foreground">
-                    {t('openprinttag.mat.compare', { tag: remaining ?? '?', materials: linkedSpool.remaining_weight_g ?? '?' })}
+                    {t('openprinttag.mat.compare', { tag: remaining ?? '?', materials: grams(linkedSpool.remaining_weight_g) })}
                   </p>
                 {/if}
-                <Button size="sm" disabled={remaining === undefined} onclick={syncRemaining}>{t('openprinttag.mat.sync')}</Button>
-                <Button size="sm" disabled={linkedSpool?.remaining_weight_g === undefined} onclick={() => pullRemaining(false)}>{t('openprinttag.mat.pull')}</Button>
-                <Button size="sm" variant="secondary" disabled={linkedSpool?.remaining_weight_g === undefined || busy} onclick={() => pullRemaining(true)}>{t('openprinttag.mat.pullWrite')}</Button>
-                <Button size="sm" variant="secondary" onclick={unlink}>{t('openprinttag.mat.unlink')}</Button>
+                <Button class={WRAP} size="sm" disabled={remaining === undefined} onclick={syncRemaining}>{t('openprinttag.mat.sync')}</Button>
+                <Button class={WRAP} size="sm" disabled={linkedSpool?.remaining_weight_g === undefined} onclick={() => pullRemaining(false)}>{t('openprinttag.mat.pull')}</Button>
+                <Button class={WRAP} size="sm" variant="secondary" disabled={linkedSpool?.remaining_weight_g === undefined || busy} onclick={() => pullRemaining(true)}>{t('openprinttag.mat.pullWrite')}</Button>
+                <Button class={WRAP} size="sm" variant="secondary" onclick={unlink}>{t('openprinttag.mat.unlink')}</Button>
               {:else}
                 <p class="text-xs text-muted-foreground">{t('openprinttag.mat.notLinked')}</p>
-                <Button size="sm" disabled={!linkKey} onclick={addSpool}>{t('openprinttag.mat.add')}</Button>
+                <Button class={WRAP} size="sm" disabled={!linkKey} onclick={addSpool}>{t('openprinttag.mat.add')}</Button>
               {/if}
             {/if}
-            <select class="h-9 rounded-md border border-input bg-background px-2 text-sm" bind:value={pickSpool}>
+            <select class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm" bind:value={pickSpool}>
               <option value="">{t('openprinttag.mat.pick')}</option>
               {#each spools ?? [] as s (s.id)}
-                <option value={String(s.id)}>#{s.id} {s.brand_name} {s.material_name} ({s.type}{s.remaining_weight_g !== undefined ? `, ${s.remaining_weight_g} g` : ''})</option>
+                <option value={String(s.id)}>{spoolOption(s)}</option>
               {/each}
             </select>
             <div class="flex flex-wrap gap-2">
-              <Button size="sm" variant="secondary" disabled={!pickSpool || !st?.tag} onclick={fillFromSpool}>{t('openprinttag.mat.fromSpool')}</Button>
+              <Button class={WRAP} size="sm" variant="secondary" disabled={!pickSpool || !st?.tag} onclick={fillFromSpool}>{t('openprinttag.mat.fromSpool')}</Button>
               {#if st?.tag && !linked}
-                <Button size="sm" variant="secondary" disabled={!pickSpool || !linkKey} onclick={linkTo}>{t('openprinttag.mat.link')}</Button>
+                <Button class={WRAP} size="sm" variant="secondary" disabled={!pickSpool || !linkKey} onclick={linkTo}>{t('openprinttag.mat.link')}</Button>
               {/if}
             </div>
 
             {#if printers.length}
               <div class="mt-2 flex flex-col gap-2 border-t pt-3">
                 <div class="text-xs font-medium text-muted-foreground">{t('openprinttag.slot.title')}</div>
-                <select class="h-9 rounded-md border border-input bg-background px-2 text-sm" bind:value={printerId}>
+                <select class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm" bind:value={printerId}>
                   {#each printers as p (p.id)}
                     <option value={p.id}>{p.name}{p.state ? ` (${p.state})` : ''}</option>
                   {/each}
                 </select>
-                <select class="h-9 rounded-md border border-input bg-background px-2 text-sm" bind:value={slot}>
+                <select class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm" bind:value={slot}>
                   <option value="">{t('openprinttag.slot.pick')}</option>
                   {#each tools as tool (tool.id)}
                     <option value={tool.id} disabled={!!tool.assign}>{toolLabel(tool)}{tool.assign ? ` – ${reasonText(tool.assign)}` : ''}</option>
                   {/each}
                 </select>
-                <Button size="sm" disabled={target === undefined || !slot || !!slotTool?.assign} onclick={() => assignTo(target)}>
+                <Button class={WRAP} size="sm" disabled={target === undefined || !slot || !!slotTool?.assign} onclick={() => assignTo(target)}>
                   {t('openprinttag.slot.assign')}
                 </Button>
                 {#if st?.tag && !linked}
-                  <Button size="sm" variant="secondary" disabled={!linkKey || !slot || !!slotTool?.assign} onclick={addAndAssign}>
+                  <Button class={WRAP} size="sm" variant="secondary" disabled={!linkKey || !slot || !!slotTool?.assign} onclick={addAndAssign}>
                     {t('openprinttag.slot.addAssign')}
                   </Button>
                 {/if}
@@ -937,12 +962,12 @@
         {#each grouped as [key, defs] (key)}
           <Card>
             <CardHeader>
-              <CardTitle class="flex items-center justify-between gap-2">
+              <CardTitle class="flex flex-wrap items-center justify-between gap-2">
                 {t(`openprinttag.group.${key}`)}
                 {#if key === 'material'}
-                  <Button size="sm" variant="secondary" onclick={applyDefaults}>{t('openprinttag.edit.defaults')}</Button>
+                  <Button class={WRAP} size="sm" variant="secondary" onclick={applyDefaults}>{t('openprinttag.edit.defaults')}</Button>
                 {:else if key === 'ids'}
-                  <Button size="sm" variant="secondary" onclick={deriveUuids}>{t('openprinttag.edit.uuids')}</Button>
+                  <Button class={WRAP} size="sm" variant="secondary" onclick={deriveUuids}>{t('openprinttag.edit.uuids')}</Button>
                 {/if}
               </CardTitle>
             </CardHeader>
@@ -972,7 +997,7 @@
         {#if Object.keys(preview?.main_unknown ?? {}).length || Object.keys(preview?.aux_unknown ?? {}).length}
           <Card>
             <CardHeader><CardTitle>{t('openprinttag.edit.unknown')}</CardTitle></CardHeader>
-            <CardContent class="font-mono text-xs whitespace-pre">
+            <CardContent class="overflow-x-auto font-mono text-xs whitespace-pre">
               {Object.entries({ ...preview?.main_unknown, ...preview?.aux_unknown }).map(([k, v]) => `CBOR ${k} → ${JSON.stringify(v)}`).join('\n')}
             </CardContent>
           </Card>

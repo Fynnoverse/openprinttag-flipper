@@ -109,6 +109,8 @@ export interface Spool {
   length_mm?: number;
   remaining_weight_g?: number;
   archived_at?: string | null;
+  // The printer tool the spool is on; device_id is empty for a printer the caller may not see.
+  tool?: { device_id: string; tool_id: string; gone: boolean } | null;
 }
 export interface Printer {
   id: string;

@@ -185,6 +185,7 @@
   "openprinttag.slot.reason.load-interrupted": "load interrupted",
   "openprinttag.edit.pickedMaterial": "Material \"{name}\" taken from Materials: values filled in.",
   "openprinttag.mat.compare": "Tag {tag} g · Materials {materials} g",
+  "openprinttag.mat.place": "On {place}",
   "openprinttag.mat.pull": "Materials → tag: take weight left into the editor",
   "openprinttag.mat.pullWrite": "Materials → tag: take weight left and write the tag",
   "openprinttag.mat.pulled": "Weight left of {weight} g taken from Materials. Now write the tag.",

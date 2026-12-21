@@ -185,6 +185,7 @@
   "openprinttag.slot.reason.load-interrupted": "Laden unterbrochen",
   "openprinttag.edit.pickedMaterial": "Material „{name}“ aus Materials übernommen: Werte eingetragen.",
   "openprinttag.mat.compare": "Tag {tag} g · Materials {materials} g",
+  "openprinttag.mat.place": "Liegt auf {place}",
   "openprinttag.mat.pull": "Materials → Tag: Restgewicht in den Editor übernehmen",
   "openprinttag.mat.pullWrite": "Materials → Tag: Restgewicht übernehmen und Tag schreiben",
   "openprinttag.mat.pulled": "Restgewicht {weight} g aus Materials übernommen. Jetzt den Tag schreiben.",
