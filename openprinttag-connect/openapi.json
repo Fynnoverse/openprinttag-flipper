@@ -748,7 +748,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "description": "spool_id.",
+                "description": "spool_id, and optionally tag: the fields of the tag (main and aux, at most 16 KiB of JSON), kept so the editor can be filled without it. Without tag, what the link held for the same spool stays.",
                 "additionalProperties": true
               }
             }

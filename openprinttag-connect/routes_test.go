@@ -78,9 +78,19 @@ func TestLinkKeys(t *testing.T) {
 		}
 	}
 
-	_, h := operator(t)
+	s, h := operator(t)
 	if w := call(t, h, "PUT", "/links/uid-E004010800000001", `{"spool_id":3}`, "user:1"); w.Code != http.StatusOK {
 		t.Errorf("PUT a UID key in upper case: %d %s", w.Code, w.Body)
+	}
+	// The tag's fields stay with the link when a later call leaves them out.
+	call(t, h, "PUT", "/links/uid-ab", `{"spool_id":3,"tag":{"main":{"material_name":"x"},"aux":{}}}`, "user:1")
+	call(t, h, "PUT", "/links/uid-ab", `{"spool_id":3}`, "user:1")
+	if got := s.links.Links["uid-ab"].Tag; got == nil || got.Main["material_name"] != "x" {
+		t.Fatalf("saved tag = %+v", got)
+	}
+	big := `{"spool_id":3,"tag":{"main":{"material_name":"` + strings.Repeat("x", maxSavedTag) + `"}}}`
+	if w := call(t, h, "PUT", "/links/uid-ab", big, "user:1"); w.Code != http.StatusBadRequest {
+		t.Fatalf("too large tag: %d", w.Code)
 	}
 	if w := call(t, h, "PUT", "/links/not-a-key", `{"spool_id":3}`, "user:1"); w.Code != http.StatusBadRequest {
 		t.Errorf("PUT an invalid key: %d, want 400", w.Code)

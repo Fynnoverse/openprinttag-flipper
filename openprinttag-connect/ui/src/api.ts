@@ -108,6 +108,7 @@ export interface Spool {
   empty_weight_g?: number;
   length_mm?: number;
   remaining_weight_g?: number;
+  notes?: string;
   archived_at?: string | null;
   // The printer tool the spool is on; device_id is empty for a printer the caller may not see.
   tool?: { device_id: string; tool_id: string; gone: boolean } | null;
@@ -148,6 +149,12 @@ export interface Edit {
   main: Values;
   aux: Values;
 }
+export interface Link {
+  spool_id: number;
+  updated: string;
+  // The tag's fields, kept so the editor can be filled without the tag.
+  tag?: Edit;
+}
 
 const op = (namespace: string, method: Method, path: string, body = false): Operation => ({
   id: `${method} ${path}`,
@@ -185,9 +192,9 @@ export const apiOn = (host: ModuleHost) => {
       own('POST', '/import', { body: { name, data } }) as Promise<State>,
     encode: (edit: Edit) => own('POST', '/encode', { body: edit }) as Promise<{ image: string; decoded: Decoded }>,
     uuids: (main: Values) => own('POST', '/uuids', { body: { main } }) as Promise<{ uuids: Record<string, string> }>,
-    links: () => own('GET', '/links') as Promise<{ links: Record<string, { spool_id: number }> }>,
-    putLink: (key: string, spoolId: number) =>
-      own('PUT', '/links/{key}', { path: { key }, body: { spool_id: spoolId } }),
+    links: () => own('GET', '/links') as Promise<{ links: Record<string, Link> }>,
+    putLink: (key: string, spoolId: number, tag?: Edit) =>
+      own('PUT', '/links/{key}', { path: { key }, body: { spool_id: spoolId, tag } }),
     deleteLink: (key: string) => own('DELETE', '/links/{key}', { path: { key } }),
 
     // Materials (absent when that module is not installed: every call throws).

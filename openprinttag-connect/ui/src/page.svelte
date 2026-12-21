@@ -20,6 +20,7 @@
     type Brand,
     type Decoded,
     type FieldDef,
+    type Link,
     type MaterialRow,
     type Port,
     type Printer,
@@ -87,7 +88,7 @@
 
   let spools = $state<Spool[] | undefined>();
   let materialsMissing = $state(false);
-  let links = $state<Record<string, { spool_id: number }>>({});
+  let links = $state<Record<string, Link>>({});
   let pickSpool = $state('');
   let printers = $state<Printer[]>([]);
   // Also the printers the caller may only watch, to name where a spool is.
@@ -167,6 +168,7 @@
         loadTag(s);
         loaded = true;
       }
+      if (finished && !s.job.error && (s.job.kind === 'read' || s.job.kind === 'write')) void keepTag();
       if (finished) {
         if (s.job.error) say(t('openprinttag.tag.failed', { kind: kindText(s.job.kind), error: statusText(s.job.error) }), true);
         else if (s.job.kind === 'read') say(t(s.tag?.decoded.ok ? 'openprinttag.tag.readOk' : 'openprinttag.tag.blank'));
@@ -528,6 +530,27 @@
     return out;
   };
 
+  // The line a spool's notes name its tag by.
+  const tagNote = (key: string) => {
+    const uid = st?.tag?.source === 'tag' ? st.tag.uid : undefined;
+    const uuid = key.startsWith('uid-') ? undefined : key;
+    return `NFC-Tag: ${[uid ?? (uuid ? undefined : key.slice(4)), uuid].filter(Boolean).join(' · ')}`;
+  };
+
+  // The fields to keep with a link; a blank tag must not replace saved ones.
+  const tagData = () => (main.material_type || main.material_name ? { main, aux } : undefined);
+
+  // Keeps what a linked tag holds, so the editor can be filled without it.
+  const keepTag = async () => {
+    if (!linkKey || !linked) return;
+    try {
+      await api.putLink(linkKey, linked.spool_id, tagData());
+      loadMaterials();
+    } catch (thrown) {
+      failed(thrown);
+    }
+  };
+
   const addSpool = async (): Promise<number | undefined> => {
     if (!linkKey) {
       say(t('openprinttag.mat.noKey'), true);
@@ -546,7 +569,7 @@
         custom = true;
       }
       const full = (main.actual_netto_full_weight ?? main.nominal_netto_full_weight) as number | undefined;
-      const draft: Values = { material_uuid: uuid, quantity: 1 };
+      const draft: Values = { material_uuid: uuid, quantity: 1, notes: tagNote(linkKey) };
       if (!custom && typeof main.package_uuid === 'string') draft.package_uuid = main.package_uuid;
       if (full !== undefined) draft.full_weight_g = full;
       if (typeof main.empty_container_weight === 'number') draft.empty_weight_g = main.empty_container_weight;
@@ -555,7 +578,7 @@
       const added = await api.addSpool(draft);
       const id = added.ids[0];
       if (id === undefined) return undefined;
-      await api.putLink(linkKey, id);
+      await api.putLink(linkKey, id, tagData());
       say(t('openprinttag.mat.added', { id }));
       loadMaterials();
       return id;
@@ -615,7 +638,14 @@
   const linkTo = async () => {
     if (!linkKey || !pickSpool) return say(t('openprinttag.mat.noKey'), true);
     try {
-      await api.putLink(linkKey, Number(pickSpool));
+      const id = Number(pickSpool);
+      await api.putLink(linkKey, id, tagData());
+      const s = spools?.find((x) => x.id === id);
+      // Materials refuses a change to a spool on a printer; the link holds anyway.
+      if (s && !s.tool && !s.notes?.includes(linkKey)) {
+        const notes = [s.notes, tagNote(linkKey)].filter(Boolean).join('\n');
+        await api.patchSpool(id, { notes }).catch(() => undefined);
+      }
       loadMaterials();
     } catch (thrown) {
       failed(thrown);
@@ -657,10 +687,37 @@
     }
   };
 
-  // Fills the editor with what Materials knows of a spool, ready to write.
-  const fillFromSpool = () => {
+  // The weight left is what Materials counts, not what the tag held.
+  const takeWeight = (s: Spool) => {
+    const full = (main.actual_netto_full_weight ?? main.nominal_netto_full_weight ?? s.full_weight_g) as number | undefined;
+    if (full !== undefined && s.remaining_weight_g !== undefined) {
+      aux = { ...aux, consumed_weight: Math.max(0, Math.round((full - s.remaining_weight_g) * 10) / 10) };
+    }
+  };
+
+  // Fills the editor with the saved tag of a spool, or else with what Materials
+  // knows of it, ready to write. Works without a tag.
+  const fillFromSpool = async () => {
     const s = spools?.find((x) => x.id === Number(pickSpool));
     if (!s) return;
+    if (!st?.tag) {
+      await startNew();
+      if (!st?.tag) return;
+    }
+    loaded = true;
+    const [key, saved] =
+      Object.entries(links)
+        .filter(([, l]) => l.spool_id === s.id)
+        .sort(([, x], [, y]) => y.updated.localeCompare(x.updated))[0] ?? [];
+    if (saved?.tag) {
+      const tag = $state.snapshot(saved.tag);
+      main = tag.main;
+      aux = tag.aux;
+      takeWeight(s);
+      say(t('openprinttag.mat.filled', { id: s.id }));
+      changed();
+      return;
+    }
     const next: Values = { ...main };
     const put = (k: string, v: unknown) => {
       if (v !== undefined && v !== null && v !== '' && byName[k]) next[k] = v;
@@ -680,10 +737,9 @@
     put('actual_full_length', s.length_mm);
     if (/^[0-9a-f-]{36}$/i.test(s.material_uuid)) put('material_uuid', s.material_uuid);
     if (s.package_uuid && /^[0-9a-f-]{36}$/i.test(s.package_uuid)) put('package_uuid', s.package_uuid);
+    if (key && !key.startsWith('uid-')) put('instance_uuid', key);
     main = next;
-    if (s.full_weight_g !== undefined && s.remaining_weight_g !== undefined) {
-      aux = { ...aux, consumed_weight: Math.max(0, Math.round((s.full_weight_g - s.remaining_weight_g) * 10) / 10) };
-    }
+    takeWeight(s);
     say(t('openprinttag.mat.filled', { id: s.id }));
     changed();
   };
@@ -893,7 +949,7 @@
               {/each}
             </select>
             <div class="flex flex-wrap gap-2">
-              <Button class={WRAP} size="sm" variant="secondary" disabled={!pickSpool || !st?.tag} onclick={fillFromSpool}>{t('openprinttag.mat.fromSpool')}</Button>
+              <Button class={WRAP} size="sm" variant="secondary" disabled={!pickSpool || busy} onclick={fillFromSpool}>{t('openprinttag.mat.fromSpool')}</Button>
               {#if st?.tag && !linked}
                 <Button class={WRAP} size="sm" variant="secondary" disabled={!pickSpool || !linkKey} onclick={linkTo}>{t('openprinttag.mat.link')}</Button>
               {/if}

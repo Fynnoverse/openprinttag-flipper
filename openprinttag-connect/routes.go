@@ -38,6 +38,7 @@ const (
 	maxImportSize = 4 << 10
 	maxImportData = 64 << 10
 	maxLinks      = 5000
+	maxSavedTag   = 16 << 10 // the fields of one tag kept with its link, as JSON
 )
 
 // checkImport refuses an imported tag larger than a tag can be, or with a
@@ -112,6 +113,13 @@ type linkFile struct {
 type link struct {
 	SpoolID int64     `json:"spool_id"`
 	Updated time.Time `json:"updated"`
+	Tag     *savedTag `json:"tag,omitempty"`
+}
+
+// savedTag is what the tag held, so the editor can be filled without it.
+type savedTag struct {
+	Main map[string]any `json:"main"`
+	Aux  map[string]any `json:"aux"`
 }
 
 type server struct {
@@ -470,6 +478,7 @@ type fields struct {
 	Name        string         `json:"name"`
 	Data        string         `json:"data"`
 	SpoolID     int64          `json:"spool_id"`
+	Tag         *savedTag      `json:"tag"`
 	PIN         string         `json:"pin"`
 	Text        string         `json:"text"`
 }
@@ -886,13 +895,23 @@ func (s *server) routes() http.Handler {
 			return BadRequest.New("the key is not a tag's instance UUID or UID").
 				With(fault.StringParam("reason", "key is neither a UUID nor uid-<hex>"))
 		}
+		if body.Tag != nil {
+			if data, err := json.Marshal(body.Tag); err != nil || len(data) > maxSavedTag {
+				return BadRequest.New("the tag data is too large").
+					With(fault.StringParam("reason", fmt.Sprintf("at most %d bytes of tag fields", maxSavedTag)))
+			}
+		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if _, ok := s.links.Links[key]; !ok && len(s.links.Links) >= maxLinks {
+		old, ok := s.links.Links[key]
+		if !ok && len(s.links.Links) >= maxLinks {
 			return BadRequest.New("too many tags are linked").
 				With(fault.StringParam("reason", fmt.Sprintf("at most %d links; remove some first", maxLinks)))
 		}
-		l := link{SpoolID: body.SpoolID, Updated: time.Now().UTC()}
+		l := link{SpoolID: body.SpoolID, Updated: time.Now().UTC(), Tag: body.Tag}
+		if l.Tag == nil && old.SpoolID == l.SpoolID {
+			l.Tag = old.Tag
+		}
 		s.links.Links[key] = l
 		if err := s.saveLinksLocked(); err != nil {
 			return DeviceFailed.New("cannot save the link").With(fault.StringParam("reason", err.Error()))

@@ -3,6 +3,7 @@
 ## 0.1.7
 
 - Materials: a spool that is on a printer shows where ("On MK4S · Slot 1"), on the linked spool and in the spool list. Weights from Materials are shown in whole grams.
+- A linked spool keeps the fields of its tag (saved on linking and after every read or write of the tag). "Fill editor from spool" brings them back without the tag, with the weight left from Materials. The spool's notes in Materials name the NFC tag.
 - Layout: buttons with long labels wrap instead of running out of their card.
 - The connection card shows the state of the bridge: "Bridge active" with the name of the Flipper of OpenPrintTag PC while it is connected, "Bridge ready" while the bridge key is set and no PC has attached, "Bridge off" without a bridge key. `GET /status` carries `bridge` (`enabled`, `attached`).
 - A tag that OpenPrintTag PC sends (`POST /bridge/tag`) is shown in the editor at once, also when it has the same UID as the tag shown before. Before, only the memory info changed and the fields kept the old data. `GET /status` carries `tag_push`, a counter the page watches.
