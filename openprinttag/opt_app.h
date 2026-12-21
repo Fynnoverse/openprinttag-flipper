@@ -43,7 +43,7 @@ typedef enum {
     OptEvRpcExit,
     OptEvRemoteMenuRead,
     OptEvRemoteMenuWrite,
-    OptEvRemoteWaitTimeout,
+    OptEvRemoteTimeout,
 } OptCustomEvent;
 
 /* PC remote protocol (payload of RPC DataExchange messages)
@@ -145,7 +145,8 @@ typedef struct {
     uint8_t rpc_tx[OPT_MAX_MEM + 16];
     char remote_status[64];
     bool remote_menu; /* the menu (not the popup) is on screen */
-    FuriTimer* remote_timer; /* waits for the PC to answer a request */
+    bool remote_result; /* the popup shows an outcome, the menu follows */
+    FuriTimer* remote_timer; /* waits for the PC, or for a shown outcome */
 
     /* editor state */
     OptSecId cur_sec;
@@ -175,6 +176,8 @@ size_t opt_app_build_image(OptApp* app, uint8_t* out, char* err, size_t err_len)
 bool opt_app_save_file(OptApp* app, const char* name);
 bool opt_app_load_file(OptApp* app);
 void opt_app_new_data(OptApp* app);
+/* Asks before the app closes; one press of Back must not do it. */
+bool opt_app_confirm_exit(OptApp* app);
 
 /* PC remote mode (opt_remote.c) */
 bool opt_remote_attach(OptApp* app, const char* args);

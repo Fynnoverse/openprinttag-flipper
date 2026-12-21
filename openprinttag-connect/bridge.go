@@ -361,6 +361,7 @@ type bridgeBody struct {
 	Status     string `json:"status"`
 	Request    string `json:"request"` // read or write, picked on the Flipper
 	Data       string `json:"data"`
+	Source     string `json:"source"` // of a pushed tag: "tag" for one read or written on the PC
 	bridgeResult
 }
 
@@ -424,6 +425,11 @@ func bridgeTag(b bridgeBody) (*tagState, *fault.Fault) {
 		bc, bs = max(1, len(img)/4), 4
 	}
 	t := &tagState{Source: "file", Image: img, UID: uid, BlockCount: bc, BlockSize: bs}
+	// A tag the PC really holds counts like one read here; an older PC app sends
+	// no source.
+	if b.Source == "tag" && len(uid) > 0 {
+		t.Source = "tag"
+	}
 	if f := checkImport(t); f != nil {
 		return nil, f
 	}

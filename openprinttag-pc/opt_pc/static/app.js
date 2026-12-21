@@ -20,13 +20,15 @@ const STR = {
     bridgeUrl: "Module address",
     bridgeToken: "API token (operate)",
     bridgeKey: "Bridge key (set in the module's options)",
-    bridgeShare: "Let Connect use this Flipper",
+    bridgeShare: "Keep in sync with Connect (share the Flipper, send tags automatically)",
     bridgeLink: "Link",
     bridgeServer: "Server",
     bridgeState: "State",
     bridgeLinkedOnly: "linked",
     bridgeSharing: "Connect uses this Flipper",
     bridgeInsecure: "The address is not https: the token travels unencrypted. Use it only in a network you trust.",
+    bridgeTrust: "Connect uses its own certificate. Trust this certificate? Compare the fingerprint with the one of your Connect server first.",
+    bridgeTrustYes: "Trust this certificate",
     bridgeStart: "Let Connect use this Flipper",
     bridgeStop: "Stop sharing the Flipper",
     bridgePush: "Send tag to Connect",
@@ -41,6 +43,42 @@ const STR = {
     scanFirst: "– scan first –",
     scan: "Scan",
     scanning: "Scanning…",
+    reconnect: "Reconnect to {name}",
+    autoConnect: "Connect automatically",
+    "matTitle": "Materials",
+    "matMissing": "The Materials module is not available. Install or enable it to link tags to spools.",
+    "matLinked": "Linked to spool #{id}",
+    "matNotLinked": "This tag is not linked to a spool.",
+    "matAdd": "Add as spool",
+    "matLink": "Link",
+    "matUnlink": "Unlink",
+    "matSync": "Tag → Materials: update remaining weight",
+    "matPick": "Choose a spool…",
+    "matAdded": "Spool #{id} added and linked",
+    "matSynced": "Remaining weight updated",
+    "matFilled": "Editor filled from spool #{id}. Write it to a tag.",
+    "matNoKey": "Read or write a tag first to link it.",
+    "matCompare": "Tag {tag} g · Materials {materials} g",
+    "matPlace": "On {place}",
+    "matPull": "Materials → tag: take weight left into the editor",
+    "matPullWrite": "Materials → tag: take weight left and write the tag",
+    "matPulled": "Weight left of {weight} g taken from Materials. Now write the tag.",
+    "matPullNone": "The full weight of the spool or the weight left is missing.",
+    "matPicked": "Material \"{name}\" taken from Materials: values filled in.",
+    "slotTitle": "On the printer",
+    "slotPick": "Pick a slot…",
+    "slotSlot": "Slot",
+    "slotTool": "Tool",
+    "slotAssign": "Put spool on slot",
+    "slotAddAssign": "Add as spool and put on slot",
+    "slotDone": "Spool #{id} is on {slot} of {printer}.",
+    "slot_printing": "printing",
+    "slot_busy": "busy",
+    "slot_reported-loaded": "filament loaded",
+    "slot_reported-empty": "empty",
+    "slot_nfc": "read from its own tag",
+    "slot_load-interrupted": "load interrupted",
+    "srcSpool": "Spool in Materials",
     bleHint: "Pair once: Windows Settings → Bluetooth & devices → Add device → choose the Flipper and enter the PIN the Flipper shows. Then scan and connect here.",
     advanced: "Advanced",
     appPath: "App path on the Flipper",
@@ -137,13 +175,15 @@ const STR = {
     bridgeUrl: "Modul-Adresse",
     bridgeToken: "API-Token (operate)",
     bridgeKey: "Bridge-Schlüssel (in den Modul-Optionen gesetzt)",
-    bridgeShare: "Connect diesen Flipper nutzen lassen",
+    bridgeShare: "Mit Connect synchron halten (Flipper teilen, Tags automatisch senden)",
     bridgeLink: "Verbinden",
     bridgeServer: "Server",
     bridgeState: "Status",
     bridgeLinkedOnly: "verbunden",
     bridgeSharing: "Connect nutzt diesen Flipper",
     bridgeInsecure: "Die Adresse ist nicht https: Das Token wird unverschlüsselt übertragen. Nur in einem vertrauenswürdigen Netz verwenden.",
+    bridgeTrust: "Connect nutzt ein eigenes Zertifikat. Diesem Zertifikat vertrauen? Vergleiche vorher den Fingerabdruck mit dem deines Connect-Servers.",
+    bridgeTrustYes: "Diesem Zertifikat vertrauen",
     bridgeStart: "Connect diesen Flipper nutzen lassen",
     bridgeStop: "Flipper nicht mehr teilen",
     bridgePush: "Tag an Connect senden",
@@ -158,6 +198,42 @@ const STR = {
     scanFirst: "– erst suchen –",
     scan: "Suchen",
     scanning: "Suche…",
+    reconnect: "Erneut mit {name} verbinden",
+    autoConnect: "Automatisch verbinden",
+    "matTitle": "Materials",
+    "matMissing": "Das Materials-Modul ist nicht verfügbar. Installiere oder aktiviere es, um Tags mit Spulen zu verknüpfen.",
+    "matLinked": "Verknüpft mit Spule #{id}",
+    "matNotLinked": "Dieser Tag ist mit keiner Spule verknüpft.",
+    "matAdd": "Als Spule anlegen",
+    "matLink": "Verknüpfen",
+    "matUnlink": "Verknüpfung lösen",
+    "matSync": "Tag → Materials: Restgewicht übertragen",
+    "matPick": "Spule wählen…",
+    "matAdded": "Spule #{id} angelegt und verknüpft",
+    "matSynced": "Restgewicht aktualisiert",
+    "matFilled": "Editor aus Spule #{id} gefüllt. Jetzt auf einen Tag schreiben.",
+    "matNoKey": "Erst einen Tag lesen oder schreiben, um ihn zu verknüpfen.",
+    "matCompare": "Tag {tag} g · Materials {materials} g",
+    "matPlace": "Liegt auf {place}",
+    "matPull": "Materials → Tag: Restgewicht in den Editor übernehmen",
+    "matPullWrite": "Materials → Tag: Restgewicht übernehmen und Tag schreiben",
+    "matPulled": "Restgewicht {weight} g aus Materials übernommen. Jetzt den Tag schreiben.",
+    "matPullNone": "Das Vollgewicht oder das Restgewicht der Spule fehlt.",
+    "matPicked": "Material „{name}“ aus Materials übernommen: Werte eingetragen.",
+    "slotTitle": "Am Drucker",
+    "slotPick": "Slot wählen…",
+    "slotSlot": "Slot",
+    "slotTool": "Werkzeug",
+    "slotAssign": "Spule auf Slot legen",
+    "slotAddAssign": "Als Spule anlegen und auf Slot legen",
+    "slotDone": "Spule #{id} liegt auf {slot} von {printer}.",
+    "slot_printing": "druckt gerade",
+    "slot_busy": "beschäftigt",
+    "slot_reported-loaded": "Filament geladen",
+    "slot_reported-empty": "leer",
+    "slot_nfc": "vom eigenen Tag gelesen",
+    "slot_load-interrupted": "Laden unterbrochen",
+    "srcSpool": "Spule in Materials",
     bleHint: "Einmalig koppeln: Windows-Einstellungen → Bluetooth und Geräte → Gerät hinzufügen → Flipper wählen und die PIN eingeben, die der Flipper zeigt. Danach hier suchen und verbinden.",
     advanced: "Erweitert",
     appPath: "App-Pfad auf dem Flipper",
@@ -326,11 +402,21 @@ const UNITS = { "degree_celsius": "°C", "C": "°C" };
 let schema = null;
 let tag = null;          // last tag info from server
 let connected = false;
+let connecting = false;
 let transportName = null;
 let lastRegions = null;
 let renderMsgs = () => [];  // current editor messages, rebuilt on language change
 let renderOverlay = null;   // current overlay texts, rebuilt on language change
 let mode = "usb";
+
+// The last device is kept between starts, so connecting again takes one click.
+const LAST_KEY = "opt-last-device";
+function lastDevice() {
+  try { return JSON.parse(localStorage.getItem(LAST_KEY)) || {}; } catch (e) { return {}; }
+}
+function rememberDevice(d) {
+  try { localStorage.setItem(LAST_KEY, JSON.stringify({ ...lastDevice(), ...d })); } catch (e) { /* private mode */ }
+}
 const $ = (s) => document.querySelector(s);
 
 async function api(path, opts = {}) {
@@ -345,7 +431,7 @@ async function api(path, opts = {}) {
     return r.blob();
   }
   const j = await r.json();
-  if (!j.ok) throw new Error(j.error || t("error"));
+  if (!j.ok) throw Object.assign(new Error(j.error || t("error")), { fingerprint: j.fingerprint });
   return j;
 }
 
@@ -389,6 +475,7 @@ function setLang(l) {
   });
   applyStatic();
   setConnected(connected, transportName);
+  matRender();
   if (renderOverlay && !$("#overlay").hidden) renderOverlay();
   if (tag && schema) {
     // re-render the editor in the new language, keeping the current (unsaved) values
@@ -408,6 +495,47 @@ function setMode(m) {
   document.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === m));
   $("#usb-box").hidden = m !== "usb";
   $("#ble-box").hidden = m !== "ble";
+  rememberDevice({ mode: m });
+}
+
+// The device of the last successful connect (older data only knows the selected mode).
+function lastConnected() {
+  const d = lastDevice();
+  const m = d.used || d.mode;
+  if (m === "ble" && d.address) return { mode: m, id: d.address, name: d.label || d.address };
+  if (m === "usb" && d.port) return { mode: m, id: d.port, name: d.port };
+  return null;
+}
+
+function showReconnect() {
+  const btn = $("#reconnect");
+  const last = lastConnected();
+  btn.hidden = connected || !last;
+  btn.disabled = connecting;
+  if (last) btn.textContent = t("reconnect", { name: last.name });
+}
+
+async function reconnect() {
+  const last = lastConnected();
+  if (!last || connecting) return;
+  setMode(last.mode);
+  if (last.mode === "usb") await loadPorts();
+  const sel = last.mode === "usb" ? $("#port") : $("#ble-dev");
+  if (![...sel.options].some((o) => o.value === last.id)) {
+    if (last.mode === "usb") return toast(t("noPort"), true);
+    bleOption(last.id, last.name, sel);
+  }
+  sel.value = last.id;
+  await connect();
+}
+
+// The remembered Bluetooth device stands in the list before any scan.
+function bleOption(address, label, sel) {
+  const o = document.createElement("option");
+  o.value = address;
+  o.textContent = label;
+  sel.appendChild(o);
+  return o;
 }
 
 async function loadPorts() {
@@ -431,27 +559,32 @@ async function bleScan() {
   try {
     const { devices } = await api("/api/ble/scan");
     const sel = $("#ble-dev");
+    const last = lastDevice();
     sel.innerHTML = "";
-    if (!devices.length) { const o = document.createElement("option"); o.value = ""; setT(o, "nothingFound"); sel.appendChild(o); }
-    for (const d of devices) {
-      const o = document.createElement("option");
-      o.value = d.address;
-      o.textContent = `${d.name}${d.flipper ? " ★" : ""} (${d.rssi ?? "?"} dBm)`;
-      sel.appendChild(o);
-    }
+    if (!devices.length && !last.address) { const o = document.createElement("option"); o.value = ""; setT(o, "nothingFound"); sel.appendChild(o); }
+    for (const d of devices) bleOption(d.address, `${d.name}${d.flipper ? " ★" : ""} (${d.rssi ?? "?"} dBm)`, sel);
+    // The last device stays selectable when the scan did not see it, and is preselected when it did.
+    if (last.address && ![...sel.options].some((o) => o.value === last.address)) bleOption(last.address, last.label || last.address, sel);
+    if (last.address) sel.value = last.address;
   } catch (e) { toast(e.message, true); }
   btn.disabled = false; setT(btn, "scan");
 }
 
 async function connect() {
   const btn = $("#connect");
+  connecting = true;
   btn.disabled = true; setT(btn, "connecting");
+  showReconnect();
   try {
     const body = { type: mode, app_path: $("#app-path").value.trim() };
     if (mode === "usb") body.port = $("#port").value; else body.address = $("#ble-dev").value;
     const r = await api("/api/connect", { body });
     toast(t("connectedToast", { t: r.transport }));
+    const sel = mode === "usb" ? $("#port") : $("#ble-dev");
+    rememberDevice(mode === "usb" ? { mode, used: mode, port: sel.value }
+      : { mode, used: mode, address: sel.value, label: (sel.selectedOptions[0]?.textContent || sel.value).replace(/ \(.*dBm\)$/, "").replace(/ ★$/, "") });
   } catch (e) { toast(e.message, true); }
+  connecting = false;
   setT(btn, "connect");
   await refreshStatus();
 }
@@ -467,7 +600,8 @@ function setConnected(c, transport) {
   const chip = $("#conn-chip");
   chip.className = "chip " + (c ? "on" : "off");
   chip.textContent = c ? t("connectedVia", { t: transport }) : t("notConnected");
-  $("#connect").disabled = c;
+  $("#connect").disabled = c || connecting;
+  showReconnect();
   $("#disconnect").disabled = !c;
   $("#read").disabled = !c;
   $("#write").disabled = !c || !tag;
@@ -479,6 +613,7 @@ let bridgeInfo = null;
 function renderBridge(b) {
   bridgeInfo = b || null;
   const linked = !!(b && b.linked);
+  matBridge(b);
   $("#bridge-form").hidden = linked;
   $("#bridge-on").hidden = !linked;
   if (!linked) return;
@@ -504,10 +639,50 @@ async function bridgeCall(path, body, okText) {
   } catch (e) { toast(e.message, true); }
 }
 
-async function bridgeLink() {
-  const body = { url: $("#bridge-url").value, token: $("#bridge-token").value, key: $("#bridge-key").value, share: $("#bridge-share").checked && connected };
-  const r = await bridgeCall("/api/bridge/link", body, "bridgeLinked");
-  if (r) { $("#bridge-token").value = ""; $("#bridge-key").value = ""; }
+async function bridgeLink(fingerprint = "") {
+  const body = { url: $("#bridge-url").value, token: $("#bridge-token").value, key: $("#bridge-key").value, share: $("#bridge-share").checked, fingerprint };
+  try {
+    const r = await api("/api/bridge/link", { body });
+    renderBridge(r.bridge);
+    toast(t("bridgeLinked"));
+    $("#bridge-token").value = "";
+    $("#bridge-key").value = "";
+  } catch (e) {
+    // Connect Local brings its own certificate: trust exactly the one it shows, once confirmed.
+    if (e.fingerprint && !fingerprint && await askTrust(e.fingerprint)) return bridgeLink(e.fingerprint);
+    toast(e.message, true);
+  }
+}
+
+// A dialog in the page, not confirm(): an app window may suppress the browser's own dialogs.
+function askTrust(fingerprint) {
+  return new Promise((resolve) => {
+    const overlayEl = document.createElement("div");
+    overlayEl.className = "trust-overlay";
+    overlayEl.setAttribute("role", "dialog");
+    overlayEl.setAttribute("aria-modal", "true");
+    const box = document.createElement("div");
+    box.className = "modal trust";
+    const text = document.createElement("p");
+    text.textContent = t("bridgeTrust");
+    const fp = document.createElement("p");
+    fp.className = "mono trust-fp";
+    fp.textContent = "SHA-256: " + fingerprint.toUpperCase().replace(/(..)(?!$)/g, "$1:");
+    const row = document.createElement("div");
+    row.className = "row gap";
+    const done = (answer) => { overlayEl.remove(); resolve(answer); };
+    const yes = document.createElement("button");
+    yes.type = "button"; yes.className = "btn accent"; yes.textContent = t("bridgeTrustYes");
+    yes.onclick = () => done(true);
+    const no = document.createElement("button");
+    no.type = "button"; no.className = "btn"; no.textContent = t("cancel");
+    no.onclick = () => done(false);
+    row.append(yes, no);
+    box.append(text, fp, row);
+    overlayEl.append(box);
+    document.body.append(overlayEl);
+    no.focus();
+  });
 }
 
 async function bridgePull() {
@@ -542,6 +717,7 @@ async function readTag() {
     const r = await api("/api/read", { body: {} });
     showTag(r.tag);
     toast(r.tag.decoded.ok ? t("readOk") : t("readNoData"));
+    await matKeep();
   } catch (e) { toast(e.message, true); }
   overlay(false);
 }
@@ -571,6 +747,7 @@ async function writeTag(confirmedOnFlipper = false) {
     const r = await api("/api/write", { body: { ...data, same_tag_only: same } });
     showTag(r.tag, true);
     toast(r.message || t("written"));
+    await matKeep();
   } catch (e) { toast(t("writeFailed", { e: e.message }), true); }
   overlay(false);
 }
@@ -624,12 +801,13 @@ function showTag(info, keepScroll = false) {
   }
   updateRegions(d.regions);
   updateSummary();
+  matShown();
   if (!keepScroll) window.scrollTo(0, 0);
 }
 
 function renderInfo() {
   if (!tag) return;
-  const src = { tag: t("srcTag"), file: t("srcFile"), new: t("srcNew") }[tag.source] || tag.source;
+  const src = { tag: t("srcTag"), file: t("srcFile"), new: t("srcNew"), spool: t("srcSpool") }[tag.source] || tag.source;
   $("#i-source").textContent = src;
   $("#i-uid").textContent = tag.uid || "–";
   $("#i-size").textContent = tag.size ? t("sizeBytes", { size: tag.size, n: tag.block_count, bs: tag.block_size }) : t("sizeDefault");
@@ -694,6 +872,7 @@ function buildForm(main, aux, decoded) {
     form.appendChild(c);
   }
   updateClassVisibility();
+  matForm();
 }
 
 function group(key, defs, section, values) {
@@ -969,6 +1148,7 @@ let previewTimer = null;
 function changed(e) {
   if (e && e.target) { const w = e.target.closest(".f"); if (w) markSet(w); }
   updateSummary();
+  matRender();
   clearTimeout(previewTimer);
   previewTimer = setTimeout(preview, 350);
 }
@@ -1040,11 +1220,15 @@ async function init() {
   $("#ble-scan").onclick = bleScan;
   $("#connect").onclick = connect;
   $("#disconnect").onclick = disconnect;
-  $("#bridge-link").onclick = bridgeLink;
+  $("#bridge-link").onclick = () => bridgeLink();
   $("#bridge-toggle").onclick = () => bridgeCall("/api/bridge/share", { on: !(bridgeInfo && bridgeInfo.sharing) });
   $("#bridge-push").onclick = () => bridgeCall("/api/bridge/push", {}, "bridgeSent");
   $("#bridge-pull").onclick = bridgePull;
   $("#bridge-unlink").onclick = () => bridgeCall("/api/bridge/unlink");
+  $("#reconnect").onclick = reconnect;
+  matInit();
+  $("#auto-connect").checked = !!lastDevice().auto;
+  $("#auto-connect").onchange = (e) => rememberDevice({ auto: e.target.checked });
   $("#read").onclick = readTag;
   $("#write").onclick = () => writeTag();
   $("#new").onclick = newData;
@@ -1056,11 +1240,23 @@ async function init() {
     schema = (await api("/api/schema")).schema;
   } catch (e) { toast(t("schemaFailed", { e: e.message }), true); return; }
   await loadPorts();
+  const last = lastDevice();
+  if (last.port && [...$("#port").options].some((o) => o.value === last.port)) $("#port").value = last.port;
+  if (last.address) {
+    const sel = $("#ble-dev");
+    sel.innerHTML = "";
+    bleOption(last.address, last.label || last.address, sel);
+  }
+  if (last.mode === "ble" || last.mode === "usb") setMode(last.mode);
   const s = await refreshStatus();
   if (s && s.tag) showTag(s.tag);
+  if (last.auto && s && !s.connected) reconnect();
   setInterval(async () => {
     const st = await refreshStatus();
     if (st && !$("#overlay").hidden && st.device_status) $("#ov-text").textContent = st.device_status;
   }, 1000);
 }
+// Closing the window does not stop the server; tell it, so the tray can say so.
+// The server notices when this page goes away (window closed) by this connection breaking.
+new EventSource("/api/alive");
 init();

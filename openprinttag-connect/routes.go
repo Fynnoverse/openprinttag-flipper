@@ -38,6 +38,7 @@ const (
 	maxImportSize = 4 << 10
 	maxImportData = 64 << 10
 	maxLinks      = 5000
+	maxSavedTag   = 16 << 10 // the fields of one tag kept with its link, as JSON
 )
 
 // checkImport refuses an imported tag larger than a tag can be, or with a
@@ -112,6 +113,14 @@ type linkFile struct {
 type link struct {
 	SpoolID int64     `json:"spool_id"`
 	Updated time.Time `json:"updated"`
+	Tag     *savedTag `json:"tag,omitempty"`
+}
+
+// savedTag is what the tag held, so the editor can be filled without it.
+type savedTag struct {
+	Main map[string]any `json:"main"`
+	Aux  map[string]any `json:"aux"`
+	UID  string         `json:"uid,omitempty"`
 }
 
 type server struct {
@@ -128,6 +137,7 @@ type server struct {
 	tag      *tagState
 	links    linkFile
 	closed   bool
+	pushSeq  int         // counts the tags OpenPrintTag PC put into the editor; the page reloads on a change
 	reqID    int         // last read/write picked on the Flipper itself
 	reqKind  string      // "read" or "write"
 	reqAt    time.Time   // when it was picked
@@ -432,10 +442,15 @@ func (s *server) stateView() map[string]any {
 		"persistent": s.dataDir != "",
 		"can_pair":   flipper.CanPair,
 		"pin_wanted": s.pinWant,
+		"tag_push":   s.pushSeq,
 	}
 	if s.reqKind != "" && time.Since(s.reqAt) < requestTTL {
 		st["flipper_request"] = map[string]any{"id": s.reqID, "kind": s.reqKind}
 	}
+	// enabled: a bridge key is set, so OpenPrintTag PC may attach; attached: a PC's Flipper
+	// is the module's device right now.
+	_, attached := s.dev.(*remoteDevice)
+	st["bridge"] = map[string]any{"enabled": len(s.settings.BridgeKey) >= minBridgeKey, "attached": attached}
 	if s.dev != nil {
 		st["transport"] = s.dev.Name()
 		st["app_version"] = s.dev.AppVersion()
@@ -464,6 +479,8 @@ type fields struct {
 	Name        string         `json:"name"`
 	Data        string         `json:"data"`
 	SpoolID     int64          `json:"spool_id"`
+	Tag         *savedTag      `json:"tag"`
+	UID         string         `json:"uid"`
 	PIN         string         `json:"pin"`
 	Text        string         `json:"text"`
 }
@@ -730,7 +747,7 @@ func (s *server) routes() http.Handler {
 		cur := s.currentTag()
 		img, enc := encodeTag(cur, body)
 		var uid []byte
-		if body.SameTagOnly && cur != nil && cur.Source == "tag" {
+		if body.SameTagOnly && cur != nil && (cur.Source == "tag" || cur.Source == "spool") {
 			uid = cur.UID
 		}
 		bc, bs := geometry(cur)
@@ -789,9 +806,24 @@ func (s *server) routes() http.Handler {
 		return state(w)
 	})
 
-	handle("POST /new", actionOperate, func(w http.ResponseWriter, _ *http.Request) *fault.Fault {
+	// With a UID the empty data stands for that tag, as when a spool's saved tag
+	// is loaded: a same_tag_only write then goes to it and no other.
+	handle("POST /new", actionOperate, func(w http.ResponseWriter, r *http.Request) *fault.Fault {
+		body, bad := readBody(r)
+		if bad != nil {
+			return bad
+		}
+		t := &tagState{Source: "new", BlockCount: 80, BlockSize: 4}
+		if body.UID != "" {
+			uid, err := hex.DecodeString(body.UID)
+			if err != nil || len(uid) > 16 {
+				return BadRequest.New("uid is not a tag's UID").
+					With(fault.StringParam("reason", "up to 16 bytes as hex digits"))
+			}
+			t.Source, t.UID = "spool", uid
+		}
 		s.mu.Lock()
-		s.tag = &tagState{Source: "new", BlockCount: 80, BlockSize: 4}
+		s.tag = t
 		s.mu.Unlock()
 		return state(w)
 	})
@@ -880,13 +912,27 @@ func (s *server) routes() http.Handler {
 			return BadRequest.New("the key is not a tag's instance UUID or UID").
 				With(fault.StringParam("reason", "key is neither a UUID nor uid-<hex>"))
 		}
+		if body.Tag != nil {
+			if data, err := json.Marshal(body.Tag); err != nil || len(data) > maxSavedTag {
+				return BadRequest.New("the tag data is too large").
+					With(fault.StringParam("reason", fmt.Sprintf("at most %d bytes of tag fields", maxSavedTag)))
+			}
+		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if _, ok := s.links.Links[key]; !ok && len(s.links.Links) >= maxLinks {
+		old, ok := s.links.Links[key]
+		if !ok && len(s.links.Links) >= maxLinks {
 			return BadRequest.New("too many tags are linked").
 				With(fault.StringParam("reason", fmt.Sprintf("at most %d links; remove some first", maxLinks)))
 		}
-		l := link{SpoolID: body.SpoolID, Updated: time.Now().UTC()}
+		l := link{SpoolID: body.SpoolID, Updated: time.Now().UTC(), Tag: body.Tag}
+		if old.SpoolID == l.SpoolID && old.Tag != nil {
+			if l.Tag == nil {
+				l.Tag = old.Tag
+			} else if l.Tag.UID == "" {
+				l.Tag.UID = old.Tag.UID
+			}
+		}
 		s.links.Links[key] = l
 		if err := s.saveLinksLocked(); err != nil {
 			return DeviceFailed.New("cannot save the link").With(fault.StringParam("reason", err.Error()))
@@ -1011,6 +1057,7 @@ func (s *server) routes() http.Handler {
 		}
 		s.mu.Lock()
 		s.tag = t
+		s.pushSeq++
 		s.mu.Unlock()
 		return state(w)
 	})

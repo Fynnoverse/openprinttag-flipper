@@ -54,6 +54,9 @@ func TestABridgedFlipperReadsAndWrites(t *testing.T) {
 	if st := decode(t, call(t, h, "GET", "/status", "", "user:1")); st["connected"] != true || !strings.HasPrefix(st["transport"].(string), "bridge:") {
 		t.Fatalf("status after attach: %v", st)
 	}
+	if b := decode(t, call(t, h, "GET", "/status", "", "user:1"))["bridge"].(map[string]any); b["enabled"] != true || b["attached"] != true {
+		t.Errorf("bridge state after attach: %v", b)
+	}
 
 	if w := call(t, h, "POST", "/read", "{}", "user:1"); w.Code != http.StatusOK {
 		t.Fatalf("read: %d %s", w.Code, w.Body)
@@ -145,6 +148,9 @@ func TestDetachAndDisconnectEndTheBridge(t *testing.T) {
 	if st := decode(t, call(t, h, "GET", "/status", "", "user:1")); st["connected"] != false {
 		t.Errorf("still connected after detach: %v", st)
 	}
+	if b := decode(t, call(t, h, "GET", "/status", "", "user:1"))["bridge"].(map[string]any); b["enabled"] != true || b["attached"] != false {
+		t.Errorf("bridge state after detach: %v", b)
+	}
 	session = attach(t, h)
 	call(t, h, "POST", "/disconnect", "{}", "user:1")
 	if w := call(t, h, "POST", "/bridge/next", `{"key":"bridge-key-0123456789","session":"`+session+`"}`, "user:1"); w.Code != http.StatusGone {
@@ -179,6 +185,14 @@ func TestTagsTravelBothWays(t *testing.T) {
 	}
 	if tag := s.currentTag(); tag == nil || len(tag.Image) != len(img) || tag.Source != "file" {
 		t.Fatalf("tag after push: %+v", tag)
+	}
+	// The page reloads its editor when this counter changes, also for a tag with the same UID.
+	first := decode(t, call(t, h, "GET", "/status", "", "user:1"))["tag_push"]
+	if w := call(t, h, "POST", "/bridge/tag", string(body), "user:1"); w.Code != http.StatusOK {
+		t.Fatalf("second push: %d %s", w.Code, w.Body)
+	}
+	if second := decode(t, call(t, h, "GET", "/status", "", "user:1"))["tag_push"]; second == first {
+		t.Errorf("tag_push did not change after a second push: %v", second)
 	}
 	got := decode(t, call(t, h, "POST", "/bridge/pull", `{"key":"bridge-key-0123456789"}`, "user:1"))
 	if got["uid"] != "e00401" || got["block_count"] != float64(80) {
@@ -228,5 +242,19 @@ func TestTheBridgeNeedsItsKeyBesidesTheCaller(t *testing.T) {
 	}
 	if w := call(t, h, "POST", "/bridge/attach", `{"key":"`+testKey+`","name":"x"}`, "user:1"); w.Code != http.StatusOK {
 		t.Errorf("the right key: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestPushedTagSource(t *testing.T) {
+	data := base64.StdEncoding.EncodeToString(make([]byte, 320))
+	for _, c := range []struct{ source, uid, want string }{
+		{"tag", "e004010800000001", "tag"},
+		{"tag", "", "file"},
+		{"", "e004010800000001", "file"},
+	} {
+		got, f := bridgeTag(bridgeBody{Data: data, Source: c.source, bridgeResult: bridgeResult{UID: c.uid}})
+		if f != nil || got.Source != c.want {
+			t.Errorf("bridgeTag(%q, %q) = %+v %v, want %s", c.source, c.uid, got, f, c.want)
+		}
 	}
 }

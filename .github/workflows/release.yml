@@ -12,17 +12,12 @@ name: Publish to Plugin Marketplace
 #   operators can install it.
 # - The tag v<version> and the GitHub release are created after the publish
 #   succeeded, so a failed run can simply be re-run.
-# - Second way, beta only: "Run workflow" (workflow_dispatch) on rc or main.
-#   It publishes only when the version of module.yaml has a `-` (for example
-#   0.1.7-rc.1, channel beta); a stable version is refused and has to go
-#   through the merge of rc. The `release` environment must allow the branch
-#   it is run from (rc), otherwise the run cannot reach the signing key.
 # - Nothing else deploys: a push to main that is not a merge of rc does
-#   nothing.
+#   nothing, and the `release` environment only accepts the main branch (see
+#   openprinttag-connect/README.md), so no other branch can reach the key.
 on:
   push:
     branches: [main]
-  workflow_dispatch:
 
 concurrency:
   group: publish
@@ -30,7 +25,7 @@ concurrency:
 
 jobs:
   prepare:
-    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -38,7 +33,6 @@ jobs:
     outputs:
       deploy: ${{ steps.pr.outputs.deploy }}
       version: ${{ steps.info.outputs.version }}
-      channel: ${{ steps.info.outputs.channel }}
       notes: ${{ steps.info.outputs.notes }}
     steps:
       - name: Was this push the merge of a pull request from rc?
@@ -47,18 +41,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
-          EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
         run: |
-          if [ "$EVENT" = workflow_dispatch ]; then
-            case "$REF" in
-              refs/heads/rc|refs/heads/main) ;;
-              *) echo "::error::Run this workflow only on rc or main (this is $REF)."; exit 1 ;;
-            esac
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::Manual run: beta versions only."
-            exit 0
-          fi
           n=$(gh api "repos/$REPO/commits/$SHA/pulls" \
             --jq '[.[] | select(.base.ref == "main" and .head.ref == "rc" and .head.repo.full_name == "'"$REPO"'" and .merged_at != null)] | length')
           if [ "$n" -gt 0 ]; then
@@ -77,23 +60,14 @@ jobs:
       - name: Version, release notes, tag
         id: info
         if: steps.pr.outputs.deploy == 'true'
-        env:
-          EVENT: ${{ github.event_name }}
         run: |
           version=$(bash .github/scripts/release-info.sh "$RUNNER_TEMP/notes.md")
           if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
             echo "::error::Tag v$version already exists. Raise the version in openprinttag-connect/module.yaml in rc first." >&2
             exit 1
           fi
-          channel=stable
-          case "$version" in *-*) channel=beta ;; esac
-          if [ "$EVENT" = workflow_dispatch ] && [ "$channel" != beta ]; then
-            echo "::error::A manual run publishes beta versions only (version with a '-', for example 0.1.7-rc.1). v$version is stable: merge rc into main." >&2
-            exit 1
-          fi
           {
             echo "version=$version"
-            echo "channel=$channel"
             echo "notes<<NOTES_EOF"
             cat "$RUNNER_TEMP/notes.md"
             echo "NOTES_EOF"
@@ -107,7 +81,7 @@ jobs:
       path: openprinttag-connect   # module.yaml, go.mod and ui/ of the extension
       bundle-command: make ui-build
       core-ref: v0.1.0-beta.3      # Prusa Connect into .core/, until the SDK is published
-      channel: ${{ needs.prepare.outputs.channel }}
+      channel: stable              # only stable versions are published (see release-info.sh)
       changelog: ${{ needs.prepare.outputs.notes }}
       check-version: false         # this run is for a branch, not a tag
     # The environment `release` holds PRUSA_CONNECT_EXTENSION_SIGNING_KEY. Pass it
@@ -132,11 +106,8 @@ jobs:
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
           VERSION: ${{ needs.prepare.outputs.version }}
-          CHANNEL: ${{ needs.prepare.outputs.channel }}
           NOTES: ${{ needs.prepare.outputs.notes }}
         run: |
-          flags=()
-          [ "$CHANNEL" = beta ] && flags+=(--prerelease)
           printf '%s\n' "$NOTES" > "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION" --repo "$REPO" --target "$SHA" \
-            --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"
+            --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md"

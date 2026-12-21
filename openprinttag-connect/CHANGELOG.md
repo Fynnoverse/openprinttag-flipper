@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.7
+
+- While nothing is connected, **Reconnect to …** opens the last Flipper (USB port or Bluetooth address) with one click.
+- Materials: a spool that is on a printer shows where ("On MK4S · Slot 1"), on the linked spool and in the spool list. Weights from Materials are shown in whole grams.
+- A linked spool keeps the fields of its tag (saved on linking and after every read or write of the tag). Picking a spool in the list loads them at once, also without the tag, with the weight left from Materials; the editor then stands for that spool's tag (its UID is shown and checked on writing). A tag just read and linked to no spool keeps its UID. The spool's notes in Materials name the NFC tag.
+- Fixed: "New empty data" and loading a file could leave the editor unchanged or empty.
+- Fixed: a tag read or written in OpenPrintTag PC counted as a loaded file here, so its UID was neither saved with the spool nor checked. Update the PC app too.
+- Fixed: a tag whose material region holds no data (zeroed) could not be written ('"the fields cannot be encoded"'). It is written anew now.
+- Layout: buttons with long labels wrap instead of running out of their card.
+- The connection card shows the state of the bridge: "Bridge active" with the name of the Flipper of OpenPrintTag PC while it is connected, "Bridge ready" while the bridge key is set and no PC has attached, "Bridge off" without a bridge key. `GET /status` carries `bridge` (`enabled`, `attached`).
+- A tag that OpenPrintTag PC sends (`POST /bridge/tag`) is shown in the editor at once, also when it has the same UID as the tag shown before. Before, only the memory info changed and the fields kept the old data. `GET /status` carries `tag_push`, a counter the page watches.
+- The page shows the module address OpenPrintTag PC asks for (`<Connect address>/api/v1/modules/<namespace>`) with a copy button, and the README gives it in full.
+- Pre-release versions (`x.y.z-rc.1`) are not published any more: Prusa Connect's SDK takes no pre-release and refuses a module that reports one. A release is the merge of `rc` into `main` with a plain `x.y.z`.
+
 ## 0.1.6
 
 - The editor can put a spool on a printer slot or tool: the new section "On the printer" lists the printers and their tools or slots from the Materials module and assigns the spool of the tag to one. A slot that is busy, printing or reports its own filament is refused with the reason shown.

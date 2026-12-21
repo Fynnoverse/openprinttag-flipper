@@ -121,7 +121,9 @@ input[type=color] { padding: 2px; height: 34px; width: 48px; flex: none; }
 .tagchip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .tagchip.unknown { border-style: dashed; }
 
-#overlay { position: fixed; inset: 0; background: rgba(10,10,12,.55); display: grid; place-items: center; z-index: 20; }
+#overlay, .trust-overlay { position: fixed; inset: 0; background: rgba(10,10,12,.55); display: grid; place-items: center; z-index: 20; }
+.trust-fp { word-break: break-all; font-size: 12px; color: var(--ink); }
+.modal.trust .row { justify-content: center; }
 .modal { background: var(--card); border-radius: 14px; padding: 28px 32px; text-align: center; max-width: 360px; width: calc(100% - 32px); }
 .modal p { color: var(--muted); }
 .pulse { width: 70px; height: 70px; margin: 0 auto 16px; border-radius: 50%; border: 4px solid var(--accent); animation: pulse 1.4s infinite ease-out; }

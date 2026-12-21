@@ -19,7 +19,9 @@ from pathlib import Path
 from aiohttp import web
 
 from . import codec, i18n
-from .bridge import Bridge, BridgeError
+from . import bridge_store
+from . import tray as tray_mod
+from .bridge import Bridge, BridgeError, CertError
 from .flipper import (
     DEFAULT_APP_PATH,
     BleTransport,
@@ -134,6 +136,8 @@ def guarded(fn):
     async def wrapper(request):
         try:
             return await fn(request)
+        except CertError as e:
+            return err(e, request=request, fingerprint=e.fingerprint)
         except (DeviceError, RpcError, codec.EncodeError, ConnectionError, ValueError, BridgeError) as e:
             return err(e, request=request)
         except asyncio.TimeoutError:
@@ -235,6 +239,7 @@ async def api_connect(request):
     S.transport_name = transport.name
     S.app_version = version
     S.last_status = i18n.Msg("st_connected")
+    await BRIDGE.follow_device(device)  # in sync with Connect: share the Flipper at once
     return ok(transport=transport.name, app_version=version)
 
 
@@ -264,6 +269,7 @@ async def api_read(request):
     S.block_size = r["block_size"] or 4
     S.source = "tag"
     S.last_status = i18n.Msg("st_read")
+    await BRIDGE.sync_tag(S.image, S.uid, S.block_count, S.block_size, S.source)
     return ok(tag=S.tag_info())
 
 
@@ -285,13 +291,14 @@ async def api_write(request):
     dev = _need_device()
     body = await request.json()
     img = _encode(body)
-    same = bool(body.get("same_tag_only")) and S.uid is not None and S.source == "tag"
+    same = bool(body.get("same_tag_only")) and S.uid is not None and S.source in ("tag", "spool")
     S.last_status = i18n.Msg("st_hold_tag")
     r = await dev.write_tag(img, S.uid if same else None, timeout=30)
     S.image = img
     S.uid = r["uid"]
     S.source = "tag"
     S.last_status = i18n.Msg("st_written")
+    await BRIDGE.sync_tag(S.image, S.uid, S.block_count, S.block_size, S.source)
     return ok(message=r["message"], written=r["written"], tag=S.tag_info())
 
 
@@ -317,10 +324,14 @@ async def api_cancel(request):
 
 @guarded
 async def api_new(request):
+    """With a UID the empty data stands for that tag (a spool's saved tag is being loaded):
+    a same_tag_only write then goes to it and no other."""
+    body = await request.json() if request.can_read_body else {}
+    uid = bytes.fromhex(str(body.get("uid") or ""))
     S.image = None
-    S.uid = None
+    S.uid = uid or None
     S.block_count, S.block_size = 80, 4
-    S.source = "new"
+    S.source = "spool" if uid else "new"
     return ok(tag=S.tag_info())
 
 
@@ -336,6 +347,7 @@ async def api_import(request):
         S.image, S.uid = raw, None
         S.block_count, S.block_size = max(1, len(raw) // 4), 4
     S.source = "file"
+    await BRIDGE.sync_tag(S.image, S.uid, S.block_count, S.block_size, S.source)
     return ok(tag=S.tag_info())
 
 
@@ -366,20 +378,36 @@ async def api_schema(request):
 # ------------------------------------------------------------------ bridge --
 
 
+def _remember_bridge():
+    """Keep the link for the next start (token and key encrypted, see bridge_store)."""
+    if BRIDGE.linked:
+        bridge_store.save(BRIDGE.url, BRIDGE.token, BRIDGE.key,
+                          BRIDGE.fingerprint.hex() if BRIDGE.fingerprint else "", BRIDGE.auto)
+
+
 @guarded
 async def api_bridge_link(request):
     """Link to a Connect server; with share=true its page may use this Flipper."""
     body = await request.json()
-    await BRIDGE.link(str(body.get("url") or ""), str(body.get("token") or ""), str(body.get("key") or ""))
-    if body.get("share"):
-        await BRIDGE.share(_need_device())
+    await BRIDGE.link(
+        str(body.get("url") or ""), str(body.get("token") or ""), str(body.get("key") or ""),
+        str(body.get("fingerprint") or ""),
+    )
+    # share=true keeps this computer in sync with Connect: the Flipper is shared whenever it
+    # is connected (now, or when it connects later) and tags go to Connect's editor by themselves.
+    BRIDGE.auto = bool(body.get("share"))
+    _remember_bridge()
+    if BRIDGE.auto and S.connected():
+        await BRIDGE.share(S.device)
     return ok(bridge=BRIDGE.info())
 
 
 @guarded
 async def api_bridge_share(request):
     body = await request.json()
-    if body.get("on"):
+    BRIDGE.auto = bool(body.get("on"))
+    _remember_bridge()
+    if BRIDGE.auto:
         await BRIDGE.share(_need_device())
     else:
         await BRIDGE.unshare()
@@ -389,6 +417,7 @@ async def api_bridge_share(request):
 @guarded
 async def api_bridge_unlink(request):
     await BRIDGE.unlink()
+    bridge_store.clear()  # an unlink is deliberate: the next start does not link again
     return ok(bridge=BRIDGE.info())
 
 
@@ -397,7 +426,7 @@ async def api_bridge_push(request):
     """Send this page's tag into Connect's editor."""
     if S.image is None:
         raise ValueError("There is no tag data to send yet: read a tag or load a file first.")
-    await BRIDGE.push(S.image, S.uid, S.block_count, S.block_size)
+    await BRIDGE.push(S.image, S.uid, S.block_count, S.block_size, S.source)
     return ok(bridge=BRIDGE.info())
 
 
@@ -411,8 +440,92 @@ async def api_bridge_pull(request):
     return ok(tag=S.tag_info(), bridge=BRIDGE.info())
 
 
+@guarded
+async def api_bridge_api(request):
+    """Spools, links and printer slots: the page asks Connect through this server."""
+    body = await request.json()
+    data = await BRIDGE.api(
+        str(body.get("module") or ""), str(body.get("method") or ""), str(body.get("path") or ""),
+        body.get("query"), body.get("body"),
+    )
+    return ok(data=data)
+
+
+def _build() -> str:
+    """Changes whenever a file of the page changes; it makes the browser fetch the new ones."""
+    return str(int(max(p.stat().st_mtime for p in STATIC.iterdir() if p.is_file())))
+
+
 async def index(request):
-    return web.FileResponse(STATIC / "index.html")
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    page = page.replace('"/static/style.css"', f'"/static/style.css?v={_build()}"')
+    page = page.replace('"/static/materials.js"', f'"/static/materials.js?v={_build()}"')
+    page = page.replace('"/static/app.js"', f'"/static/app.js?v={_build()}"')
+    return web.Response(text=page, content_type="text/html")
+
+
+async def _revalidate_page(request, response):
+    """The page and its scripts are asked for again at every load. Without this the browser
+    may keep an old app.js for hours (it only has Last-Modified to go by) and an app update
+    would not reach the window."""
+    if not request.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-cache"
+
+
+class Window:
+    """Whether a page is open. Every open page holds a connection to /api/alive; the server
+    notices when it breaks (window closed, browser gone). A reload or a second window connects
+    again within a moment, so only a page that stays away for GRACE seconds counts as closed."""
+
+    GRACE = 3.0  # seconds without any page (reload) before the window counts as closed
+
+    def __init__(self):
+        self.pages = 0  # open /api/alive connections
+        self.bye_at: float | None = None  # when the last one broke
+        self.on_closed = None  # called once when the window was closed
+
+
+WINDOW = Window()
+BRIDGE.page_open = lambda: WINDOW.pages > 0
+LOOP = web.AppKey("loop", asyncio.AbstractEventLoop)  # the server's event loop, for the tray thread
+
+
+async def api_alive(request):
+    """Kept open by every page for as long as it is shown (server-sent events, a comment line
+    every 2 seconds). The page sends nothing; the broken connection is the signal. A beacon on
+    pagehide is not delivered when an app window is closed."""
+    resp = web.StreamResponse(headers={"Content-Type": "text/event-stream", "Cache-Control": "no-cache"})
+    await resp.prepare(request)
+    WINDOW.pages += 1
+    WINDOW.bye_at = None
+    try:
+        while True:
+            await resp.write(b": alive\n\n")
+            await asyncio.sleep(2)
+    except (ConnectionError, asyncio.CancelledError):
+        pass
+    finally:
+        WINDOW.pages -= 1
+        if WINDOW.pages <= 0:
+            WINDOW.pages = 0
+            WINDOW.bye_at = asyncio.get_running_loop().time()
+    return resp
+
+
+async def _watch_window(app):
+    async def watch():
+        loop = asyncio.get_running_loop()
+        while True:
+            await asyncio.sleep(1)
+            if WINDOW.pages == 0 and WINDOW.bye_at is not None and loop.time() - WINDOW.bye_at > WINDOW.GRACE:
+                WINDOW.bye_at = None
+                if WINDOW.on_closed:
+                    WINDOW.on_closed()
+
+    task = asyncio.ensure_future(watch())
+    app[LOOP] = asyncio.get_running_loop()
+    yield
+    task.cancel()
 
 
 async def on_shutdown(app):
@@ -426,6 +539,7 @@ def make_app() -> web.Application:
     app.router.add_static("/static/", STATIC)
     r = app.router
     r.add_get("/api/status", api_status)
+    r.add_get("/api/alive", api_alive)
     r.add_get("/api/schema", api_schema)
     r.add_get("/api/ports", api_ports)
     r.add_get("/api/ble/scan", api_ble_scan)
@@ -443,9 +557,12 @@ def make_app() -> web.Application:
     r.add_post("/api/bridge/link", api_bridge_link)
     r.add_post("/api/bridge/share", api_bridge_share)
     r.add_post("/api/bridge/unlink", api_bridge_unlink)
+    r.add_post("/api/bridge/api", api_bridge_api)
     r.add_post("/api/bridge/push", api_bridge_push)
     r.add_post("/api/bridge/pull", api_bridge_pull)
+    app.on_response_prepare.append(_revalidate_page)
     app.on_shutdown.append(on_shutdown)
+    app.cleanup_ctx.append(_watch_window)
     return app
 
 
@@ -493,17 +610,42 @@ def main():
             BRIDGE.preset(a.bridge_url, os.environ.get("OPT_BRIDGE_TOKEN", ""), os.environ.get("OPT_BRIDGE_KEY", ""))
         except BridgeError as e:
             ap.error(str(e))
+    elif (saved := bridge_store.load()) is not None:  # the link of the last start
+        try:
+            BRIDGE.restore(saved["url"], saved["token"], saved["key"], saved["fingerprint"], saved["auto"])
+        except BridgeError:
+            bridge_store.clear()
     url = f"http://127.0.0.1:{a.port}/"
+
+    def show_window():
+        # The address carries the build of the page files: after an update the browser cannot
+        # show an old copy of the page from its cache, it is a different address.
+        page = f"{url}?v={_build()}"
+        if not (a.window and _app_window(page)):
+            webbrowser.open(page)
+
     if _already_running(a.port):  # second launch: just show the running app again
-        if not a.no_browser and not (a.window and _app_window(url)):
-            webbrowser.open(url)
+        if not a.no_browser:
+            show_window()
         return
     if not a.no_browser:
         asyncio.get_event_loop_policy()
-        if not (a.window and _app_window(url)):
-            webbrowser.open(url)
+        show_window()
     print(f"OpenPrintTag PC läuft auf {url}  (Strg+C beendet)")
-    web.run_app(make_app(), host="127.0.0.1", port=a.port, print=None)
+    app = make_app()
+
+    def quit_app():  # from the tray's thread: stop the server the way Ctrl+C does
+        def stop():
+            raise web.GracefulExit()
+        app[LOOP].call_soon_threadsafe(stop)
+
+    tray = tray_mod.Tray(show_window, quit_app)
+    if tray.start():
+        WINDOW.on_closed = lambda: tray.notify(tray_mod.text("closed_title"), tray_mod.text("closed_text"))
+    try:
+        web.run_app(app, host="127.0.0.1", port=a.port, print=None)
+    finally:
+        tray.stop()
 
 
 if __name__ == "__main__":

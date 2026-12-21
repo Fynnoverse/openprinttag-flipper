@@ -48,7 +48,7 @@ export interface Decoded {
   remaining_weight?: number | null;
 }
 export interface TagView {
-  source: 'tag' | 'file' | 'new';
+  source: 'tag' | 'file' | 'new' | 'spool';
   uid?: string;
   size?: number;
   block_count: number;
@@ -71,6 +71,10 @@ export interface State {
   job: Job;
   tag: TagView | null;
   persistent: boolean;
+  /** Counts the tags OpenPrintTag PC put into the editor; a change means a new tag to show. */
+  tag_push?: number;
+  /** enabled: a bridge key is set; attached: a Flipper of OpenPrintTag PC is the device now. */
+  bridge?: { enabled: boolean; attached: boolean };
   can_pair?: boolean;
   pin_wanted?: boolean;
   /** Read or write picked on the Flipper itself; a write was confirmed there. */
@@ -104,7 +108,10 @@ export interface Spool {
   empty_weight_g?: number;
   length_mm?: number;
   remaining_weight_g?: number;
+  notes?: string;
   archived_at?: string | null;
+  // The printer tool the spool is on; device_id is empty for a printer the caller may not see.
+  tool?: { device_id: string; tool_id: string; gone: boolean } | null;
 }
 export interface Printer {
   id: string;
@@ -142,6 +149,15 @@ export interface Edit {
   main: Values;
   aux: Values;
 }
+export interface Link {
+  spool_id: number;
+  updated: string;
+  // The tag's fields, kept so the editor can be filled without the tag.
+  tag?: SavedTag;
+}
+export interface SavedTag extends Edit {
+  uid?: string | undefined;
+}
 
 const op = (namespace: string, method: Method, path: string, body = false): Operation => ({
   id: `${method} ${path}`,
@@ -174,14 +190,14 @@ export const apiOn = (host: ModuleHost) => {
       own('POST', '/write', { body: { ...edit, same_tag_only: sameTagOnly } }) as Promise<State>,
     cancel: () => own('POST', '/cancel', { body: {} }) as Promise<State>,
     reject: (text: string) => own('POST', '/reject', { body: { text } }) as Promise<State>,
-    newData: () => own('POST', '/new', { body: {} }) as Promise<State>,
+    newData: (uid?: string) => own('POST', '/new', { body: { uid } }) as Promise<State>,
     importFile: (name: string, data: string) =>
       own('POST', '/import', { body: { name, data } }) as Promise<State>,
     encode: (edit: Edit) => own('POST', '/encode', { body: edit }) as Promise<{ image: string; decoded: Decoded }>,
     uuids: (main: Values) => own('POST', '/uuids', { body: { main } }) as Promise<{ uuids: Record<string, string> }>,
-    links: () => own('GET', '/links') as Promise<{ links: Record<string, { spool_id: number }> }>,
-    putLink: (key: string, spoolId: number) =>
-      own('PUT', '/links/{key}', { path: { key }, body: { spool_id: spoolId } }),
+    links: () => own('GET', '/links') as Promise<{ links: Record<string, Link> }>,
+    putLink: (key: string, spoolId: number, tag?: SavedTag) =>
+      own('PUT', '/links/{key}', { path: { key }, body: { spool_id: spoolId, tag } }),
     deleteLink: (key: string) => own('DELETE', '/links/{key}', { path: { key } }),
 
     // Materials (absent when that module is not installed: every call throws).

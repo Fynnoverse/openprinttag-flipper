@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OpenPrintTag PC</title>
+<link rel="icon" href="/static/icon.ico">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -51,6 +52,10 @@
         <label class="lbl" for="app-path" data-i18n="appPath">App path on the Flipper</label>
         <input id="app-path" value="/ext/apps/NFC/openprinttag.fap">
       </details>
+      <div class="stack">
+        <button type="button" class="btn ghost" id="reconnect" hidden></button>
+        <label class="check"><input type="checkbox" id="auto-connect"> <span data-i18n="autoConnect">Connect automatically</span></label>
+      </div>
       <div class="row gap">
         <button type="button" class="btn primary" id="connect" data-i18n="connect">Connect</button>
         <button type="button" class="btn ghost" id="disconnect" disabled data-i18n="disconnect">Disconnect</button>
@@ -113,6 +118,35 @@
       <div class="meter"><span data-i18n="meterMain">Material (main)</span><div class="bar"><i id="bar-main"></i></div><small id="txt-main"></small></div>
       <div class="meter"><span data-i18n="meterAux">Usage (aux)</span><div class="bar"><i id="bar-aux"></i></div><small id="txt-aux"></small></div>
     </section>
+
+    <section class="card" id="mat-card" hidden>
+      <h2 data-i18n="matTitle">Materials</h2>
+      <p class="hint" id="mat-missing" hidden data-i18n="matMissing">The Materials module is not available.</p>
+      <div class="stack" id="mat-body">
+        <div class="stack" id="mat-tag" hidden>
+          <p class="hint" id="mat-state"></p>
+          <div class="stack" id="mat-linked" hidden>
+            <p class="hint" id="mat-place"></p>
+            <p class="hint" id="mat-compare"></p>
+            <button type="button" class="btn ghost" id="mat-sync" data-i18n="matSync">Tag → Materials: update remaining weight</button>
+            <button type="button" class="btn ghost" id="mat-pull" data-i18n="matPull">Materials → tag: take weight left into the editor</button>
+            <button type="button" class="btn ghost" id="mat-pull-write" data-i18n="matPullWrite">Materials → tag: take weight left and write the tag</button>
+            <button type="button" class="btn ghost" id="mat-unlink" data-i18n="matUnlink">Unlink</button>
+          </div>
+          <button type="button" class="btn ghost" id="mat-add" data-i18n="matAdd">Add as spool</button>
+        </div>
+        <select id="mat-spool"></select>
+        <button type="button" class="btn ghost" id="mat-link" data-i18n="matLink">Link</button>
+        <div class="stack" id="slot-box" hidden>
+          <hr>
+          <h3 data-i18n="slotTitle">On the printer</h3>
+          <select id="slot-printer"></select>
+          <select id="slot-tool"></select>
+          <button type="button" class="btn ghost" id="slot-assign" data-i18n="slotAssign">Put spool on slot</button>
+          <button type="button" class="btn ghost" id="slot-add-assign" data-i18n="slotAddAssign">Add as spool and put on slot</button>
+        </div>
+      </div>
+    </section>
   </aside>
 
   <section class="content">
@@ -144,6 +178,9 @@
   </section>
 </main>
 
+<datalist id="brand-list"></datalist>
+<datalist id="name-list"></datalist>
+
 <div id="overlay" hidden>
   <div class="modal">
     <div class="pulse" aria-hidden="true"></div>
@@ -154,6 +191,7 @@
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 
+<script src="/static/materials.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>
