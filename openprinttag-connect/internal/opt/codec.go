@@ -411,6 +411,10 @@ func Encode(base []byte, main, aux map[string]any, blockCount, blockSize int) ([
 		}
 		return nil, &EncodeError{err.Error()}
 	}
+	reset(rec.main)
+	if aux != nil {
+		reset(rec.aux)
+	}
 	if err := apply(rec.main, main); err != nil {
 		return nil, toEncodeError(err)
 	}
@@ -420,6 +424,24 @@ func Encode(base []byte, main, aux map[string]any, blockCount, blockSize int) ([
 		}
 	}
 	return buf, nil
+}
+
+// reset empties a region that holds no CBOR map, such as a zeroed one, so that
+// it can be written again; there is nothing in it to keep.
+func reset(r *region) {
+	if r == nil || r.corrupt {
+		return
+	}
+	mem := r.memory()
+	if v, _, err := cborLoad(mem); err == nil {
+		if _, ok := v.(*cborMap); ok {
+			return
+		}
+	}
+	if len(mem) > 0 {
+		clear(mem)
+		mem[0] = 0xA0 // an empty map
+	}
 }
 
 // ------------------------------------------------------------------- UUIDs --

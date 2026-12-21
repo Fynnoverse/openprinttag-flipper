@@ -6,6 +6,7 @@
 - A linked spool keeps the fields of its tag (saved on linking and after every read or write of the tag). Picking a spool in the list loads them at once, also without the tag, with the weight left from Materials; the editor then stands for that spool's tag (its UID is shown and checked on writing). A tag just read and linked to no spool keeps its UID. The spool's notes in Materials name the NFC tag.
 - Fixed: "New empty data" and loading a file could leave the editor unchanged or empty.
 - Fixed: a tag read or written in OpenPrintTag PC counted as a loaded file here, so its UID was neither saved with the spool nor checked. Update the PC app too.
+- Fixed: a tag whose material region holds no data (zeroed) could not be written ('"the fields cannot be encoded"'). It is written anew now.
 - Layout: buttons with long labels wrap instead of running out of their card.
 - The connection card shows the state of the bridge: "Bridge active" with the name of the Flipper of OpenPrintTag PC while it is connected, "Bridge ready" while the bridge key is set and no PC has attached, "Bridge off" without a bridge key. `GET /status` carries `bridge` (`enabled`, `attached`).
 - A tag that OpenPrintTag PC sends (`POST /bridge/tag`) is shown in the editor at once, also when it has the same UID as the tag shown before. Before, only the memory info changed and the fields kept the old data. `GET /status` carries `tag_push`, a counter the page watches.
