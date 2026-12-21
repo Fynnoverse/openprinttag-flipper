@@ -673,7 +673,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "description": "key, data, uid, block_count, block_size.",
+                "description": "key, data, uid, block_count, block_size; source \"tag\" for a tag read or written on the PC.",
                 "additionalProperties": true
               }
             }

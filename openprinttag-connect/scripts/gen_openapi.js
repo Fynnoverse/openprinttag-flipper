@@ -34,7 +34,7 @@ const doc = {
     "/bridge/result": { post: op("bridge-result", "Answer a read or write command", "Nothing.", "key, the bridge key; session, id, ok, error, memory, uid, block_count, block_size, written, message.") },
     "/bridge/event": { post: op("bridge-event", "Report what the attached Flipper said", "Nothing.", "key, the bridge key; session, status, request.") },
     "/bridge/detach": { post: op("bridge-detach", "Let go of the bridge", "Nothing.", "session.") },
-    "/bridge/tag": { post: op("bridge-tag-put", "Put a tag into the editor", "The state.", "key, data, uid, block_count, block_size.") },
+    "/bridge/tag": { post: op("bridge-tag-put", "Put a tag into the editor", "The state.", "key, data, uid, block_count, block_size; source \"tag\" for a tag read or written on the PC.") },
     "/bridge/pull": { post: op("bridge-tag-get", "Take the editor's tag", "data, uid and the layout.", "key, the bridge key.") },
     "/links": { get: op("list-links", "Tags linked to Materials spools", "Every link by tag key.") },
     "/links/{key}": {

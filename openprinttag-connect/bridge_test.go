@@ -244,3 +244,17 @@ func TestTheBridgeNeedsItsKeyBesidesTheCaller(t *testing.T) {
 		t.Errorf("the right key: %d %s", w.Code, w.Body)
 	}
 }
+
+func TestPushedTagSource(t *testing.T) {
+	data := base64.StdEncoding.EncodeToString(make([]byte, 320))
+	for _, c := range []struct{ source, uid, want string }{
+		{"tag", "e004010800000001", "tag"},
+		{"tag", "", "file"},
+		{"", "e004010800000001", "file"},
+	} {
+		got, f := bridgeTag(bridgeBody{Data: data, Source: c.source, bridgeResult: bridgeResult{UID: c.uid}})
+		if f != nil || got.Source != c.want {
+			t.Errorf("bridgeTag(%q, %q) = %+v %v, want %s", c.source, c.uid, got, f, c.want)
+		}
+	}
+}

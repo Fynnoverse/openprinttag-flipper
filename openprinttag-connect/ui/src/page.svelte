@@ -164,6 +164,7 @@
           loadTag(s);
           loaded = true;
           say(t('openprinttag.tag.fromPc'));
+          if (s.tag.source === 'tag') void keepTag();
         }
         lastPush = s.tag_push;
       }

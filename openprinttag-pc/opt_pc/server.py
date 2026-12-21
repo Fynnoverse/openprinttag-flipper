@@ -269,7 +269,7 @@ async def api_read(request):
     S.block_size = r["block_size"] or 4
     S.source = "tag"
     S.last_status = i18n.Msg("st_read")
-    await BRIDGE.sync_tag(S.image, S.uid, S.block_count, S.block_size)
+    await BRIDGE.sync_tag(S.image, S.uid, S.block_count, S.block_size, S.source)
     return ok(tag=S.tag_info())
 
 
@@ -298,7 +298,7 @@ async def api_write(request):
     S.uid = r["uid"]
     S.source = "tag"
     S.last_status = i18n.Msg("st_written")
-    await BRIDGE.sync_tag(S.image, S.uid, S.block_count, S.block_size)
+    await BRIDGE.sync_tag(S.image, S.uid, S.block_count, S.block_size, S.source)
     return ok(message=r["message"], written=r["written"], tag=S.tag_info())
 
 
@@ -343,7 +343,7 @@ async def api_import(request):
         S.image, S.uid = raw, None
         S.block_count, S.block_size = max(1, len(raw) // 4), 4
     S.source = "file"
-    await BRIDGE.sync_tag(S.image, S.uid, S.block_count, S.block_size)
+    await BRIDGE.sync_tag(S.image, S.uid, S.block_count, S.block_size, S.source)
     return ok(tag=S.tag_info())
 
 
@@ -422,7 +422,7 @@ async def api_bridge_push(request):
     """Send this page's tag into Connect's editor."""
     if S.image is None:
         raise ValueError("There is no tag data to send yet: read a tag or load a file first.")
-    await BRIDGE.push(S.image, S.uid, S.block_count, S.block_size)
+    await BRIDGE.push(S.image, S.uid, S.block_count, S.block_size, S.source)
     return ok(bridge=BRIDGE.info())
 
 

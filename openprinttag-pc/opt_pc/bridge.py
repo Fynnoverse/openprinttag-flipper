@@ -267,20 +267,22 @@ class Bridge:
         except BridgeError as e:
             self.error = str(e)
 
-    async def sync_tag(self, image: bytes | None, uid: bytes | None, block_count: int, block_size: int):
+    async def sync_tag(self, image: bytes | None, uid: bytes | None, block_count: int, block_size: int,
+                       source: str = "file"):
         """In sync: a tag this computer just got goes to Connect's editor. A failure is shown
         on the page; it never fails the read or the write that caused it."""
         if not (self.linked and self.auto) or image is None:
             return
         try:
-            await self.push(image, uid, block_count, block_size)
+            await self.push(image, uid, block_count, block_size, source)
             self.error = ""
         except BridgeError as e:
             self.error = str(e)
 
     # ------------------------------------------------------ tag exchange --
 
-    async def push(self, image: bytes, uid: bytes | None, block_count: int, block_size: int):
+    async def push(self, image: bytes, uid: bytes | None, block_count: int, block_size: int,
+                   source: str = "file"):
         await self._call(
             "POST",
             "/bridge/tag",
@@ -289,6 +291,7 @@ class Bridge:
                 "uid": (uid or b"").hex(),
                 "block_count": block_count,
                 "block_size": block_size,
+                "source": source,
             },
         )
 

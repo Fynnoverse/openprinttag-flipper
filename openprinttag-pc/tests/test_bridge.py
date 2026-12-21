@@ -221,7 +221,7 @@ def test_tags_travel_both_ways():
     async def go(fake, b, url):
         await b.link(url, FakeConnect.TOKEN, FakeConnect.KEY)
         await b.push(bytes(8), bytes.fromhex("0102"), 2, 4)
-        assert {k: v for k, v in fake.pushed.items() if k != "key"} == {"data": base64.b64encode(bytes(8)).decode(), "uid": "0102", "block_count": 2, "block_size": 4}
+        assert {k: v for k, v in fake.pushed.items() if k != "key"} == {"data": base64.b64encode(bytes(8)).decode(), "uid": "0102", "block_count": 2, "block_size": 4, "source": "file"}
 
         with pytest.raises(BridgeError):
             await b.pull()  # Connect holds no tag
