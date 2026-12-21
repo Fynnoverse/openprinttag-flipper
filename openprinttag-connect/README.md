@@ -134,7 +134,8 @@ bluetoothctl
 
 Bluetooth must be on on the Flipper, and it must not be connected to a phone. Then in Connect:
 OpenPrintTag → Bluetooth → Scan → choose the Flipper → Connect. Connect opens only a device the last
-search marked as a Flipper, or the Flipper this server was connected to before.
+search marked as a Flipper, or the Flipper this server was connected to before. For that one the page shows
+**Reconnect to …** while nothing is connected, so no new search is needed.
 
 #### Connecting automatically
 
@@ -363,7 +364,8 @@ bluetoothctl
 Bluetooth am Flipper muss an sein, und er darf nicht gerade mit dem Handy verbunden sein.
 Danach in Connect: OpenPrintTag → Bluetooth → Suchen → Flipper wählen → Verbinden. Verbunden wird nur
 ein Gerät, das die letzte Suche als Flipper markiert hat, oder der Flipper, mit dem dieser Server
-schon verbunden war.
+schon verbunden war. Für diesen zeigt die Seite **Erneut mit … verbinden**, solange nichts verbunden ist; eine
+neue Suche ist dann nicht nötig.
 
 #### Automatisch verbinden
 

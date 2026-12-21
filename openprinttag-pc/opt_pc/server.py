@@ -291,7 +291,7 @@ async def api_write(request):
     dev = _need_device()
     body = await request.json()
     img = _encode(body)
-    same = bool(body.get("same_tag_only")) and S.uid is not None and S.source == "tag"
+    same = bool(body.get("same_tag_only")) and S.uid is not None and S.source in ("tag", "spool")
     S.last_status = i18n.Msg("st_hold_tag")
     r = await dev.write_tag(img, S.uid if same else None, timeout=30)
     S.image = img
@@ -324,10 +324,14 @@ async def api_cancel(request):
 
 @guarded
 async def api_new(request):
+    """With a UID the empty data stands for that tag (a spool's saved tag is being loaded):
+    a same_tag_only write then goes to it and no other."""
+    body = await request.json() if request.can_read_body else {}
+    uid = bytes.fromhex(str(body.get("uid") or ""))
     S.image = None
-    S.uid = None
+    S.uid = uid or None
     S.block_count, S.block_size = 80, 4
-    S.source = "new"
+    S.source = "spool" if uid else "new"
     return ok(tag=S.tag_info())
 
 
@@ -436,6 +440,17 @@ async def api_bridge_pull(request):
     return ok(tag=S.tag_info(), bridge=BRIDGE.info())
 
 
+@guarded
+async def api_bridge_api(request):
+    """Spools, links and printer slots: the page asks Connect through this server."""
+    body = await request.json()
+    data = await BRIDGE.api(
+        str(body.get("module") or ""), str(body.get("method") or ""), str(body.get("path") or ""),
+        body.get("query"), body.get("body"),
+    )
+    return ok(data=data)
+
+
 def _build() -> str:
     """Changes whenever a file of the page changes; it makes the browser fetch the new ones."""
     return str(int(max(p.stat().st_mtime for p in STATIC.iterdir() if p.is_file())))
@@ -444,6 +459,7 @@ def _build() -> str:
 async def index(request):
     page = (STATIC / "index.html").read_text(encoding="utf-8")
     page = page.replace('"/static/style.css"', f'"/static/style.css?v={_build()}"')
+    page = page.replace('"/static/materials.js"', f'"/static/materials.js?v={_build()}"')
     page = page.replace('"/static/app.js"', f'"/static/app.js?v={_build()}"')
     return web.Response(text=page, content_type="text/html")
 
@@ -541,6 +557,7 @@ def make_app() -> web.Application:
     r.add_post("/api/bridge/link", api_bridge_link)
     r.add_post("/api/bridge/share", api_bridge_share)
     r.add_post("/api/bridge/unlink", api_bridge_unlink)
+    r.add_post("/api/bridge/api", api_bridge_api)
     r.add_post("/api/bridge/push", api_bridge_push)
     r.add_post("/api/bridge/pull", api_bridge_pull)
     app.on_response_prepare.append(_revalidate_page)

@@ -43,7 +43,7 @@ typedef enum {
     OptEvRpcExit,
     OptEvRemoteMenuRead,
     OptEvRemoteMenuWrite,
-    OptEvRemoteWaitTimeout,
+    OptEvRemoteTimeout,
 } OptCustomEvent;
 
 /* PC remote protocol (payload of RPC DataExchange messages)
@@ -145,7 +145,8 @@ typedef struct {
     uint8_t rpc_tx[OPT_MAX_MEM + 16];
     char remote_status[64];
     bool remote_menu; /* the menu (not the popup) is on screen */
-    FuriTimer* remote_timer; /* waits for the PC to answer a request */
+    bool remote_result; /* the popup shows an outcome, the menu follows */
+    FuriTimer* remote_timer; /* waits for the PC, or for a shown outcome */
 
     /* editor state */
     OptSecId cur_sec;

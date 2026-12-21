@@ -54,6 +54,8 @@ a proper release process (e.g. GitHub Actions) and possibly code signing.
    Then the browser opens http://127.0.0.1:8765.
 3. On the left choose the USB port or Bluetooth device, then **Connect**. The app starts on the Flipper
    by itself ("OpenPrintTag PC mode"). Close qFlipper/lab.flipper.net first and keep the Flipper unlocked.
+   Next time **Reconnect to …** takes the last device with one click; with **Connect automatically** the page does
+   that by itself when it is opened.
 4. **Read tag**, hold the tag to the back of the Flipper, edit the fields, **Write to tag**.
 
 **Desktop shortcut:** run `create-shortcut.bat` once. The shortcut "OpenPrintTag PC" starts the app without a
@@ -86,6 +88,11 @@ memory and are never shown again. Alternatively start with `--bridge-url <addres
 Connect the Flipper first, then tick *Let Connect use this Flipper*. Use https: over plain http the token
 travels unencrypted (the app warns). Only one Flipper is attached to a module at a time; a Flipper connected
 on the Connect server itself is replaced, and a bridge that stays silent for 30 seconds is dropped.
+
+While linked, the page also has what Connect's OpenPrintTag page has: the card **Materials** (link a tag to a
+spool, add it as a spool, take the remaining weight over in either direction, fill the editor from a spool), the
+printer slot, and brand and material suggestions from the catalogue. The app asks Connect with your token; the
+tag links are the ones the extension keeps, so both show the same. It needs Prusa's Materials module.
 
 ### Features
 
@@ -158,6 +165,8 @@ Release-Prozess (z. B. GitHub Actions) und möglichst Code-Signatur.
    Danach öffnet sich der Browser auf http://127.0.0.1:8765.
 3. Links USB-Port oder Bluetooth-Gerät wählen, **Verbinden**. Die App startet auf dem Flipper
    von selbst („OpenPrintTag PC mode“). qFlipper/lab.flipper.net vorher schließen, Flipper entsperrt lassen.
+   Beim nächsten Mal nimmt **Erneut mit … verbinden** das letzte Gerät mit einem Klick; mit **Automatisch verbinden**
+   macht die Seite das beim Öffnen von selbst.
 4. **Tag lesen**, Tag an die Rückseite des Flippers halten, Felder bearbeiten, **Auf Tag schreiben**.
 
 **Desktop-Verknüpfung:** einmal `create-shortcut.bat` ausführen. Die Verknüpfung „OpenPrintTag PC“ startet die App
@@ -191,6 +200,12 @@ und `OPT_BRIDGE_TOKEN` und `OPT_BRIDGE_KEY` als Umgebungsvariablen übergeben. E
 https verwenden: Über http geht das Token unverschlüsselt (die App warnt). Pro Modul ist immer nur ein Flipper
 angebunden; ein am Connect-Server selbst verbundener Flipper wird ersetzt, und eine Bridge, die 30 Sekunden
 schweigt, wird getrennt.
+
+Solange verknüpft, hat die Seite auch das, was die OpenPrintTag-Seite in Connect hat: die Karte **Materials**
+(Tag mit einer Spule verknüpfen, als Spule anlegen, Restgewicht in beide Richtungen übernehmen, Editor aus einer
+Spule füllen), den Drucker-Slot sowie Vorschläge für Marke und Material aus dem Katalog. Die App fragt Connect mit
+deinem Token; die Tag-Verknüpfungen sind die der Erweiterung, beide zeigen also dasselbe. Nötig ist Prusas
+Materials-Modul.
 
 ### Funktionen
 

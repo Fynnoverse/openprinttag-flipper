@@ -11,6 +11,7 @@
   "openprinttag.conn.scanning": "Scanning…",
   "openprinttag.conn.none": "– nothing found –",
   "openprinttag.conn.connect": "Connect",
+  "openprinttag.conn.reconnect": "Reconnect to {device}",
   "openprinttag.conn.disconnect": "Disconnect",
   "openprinttag.conn.connected": "Connected via {transport}",
   "openprinttag.conn.disconnected": "Not connected",

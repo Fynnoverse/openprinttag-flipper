@@ -15,10 +15,12 @@ import sys
 import threading
 from collections import deque
 from collections.abc import Callable
+from pathlib import Path
 
 log = logging.getLogger("opt_pc.tray")
 
 ACTIVE = sys.platform == "win32"
+ICON = Path(__file__).with_name("static") / "icon.ico"
 
 if ACTIVE:
     from ctypes import wintypes as w
@@ -74,6 +76,8 @@ if ACTIVE:
     user32.CreatePopupMenu.restype = w.HMENU
     user32.LoadIconW.argtypes = [w.HINSTANCE, ctypes.c_void_p]
     user32.LoadIconW.restype = w.HICON
+    user32.LoadImageW.argtypes = [w.HINSTANCE, w.LPCWSTR, w.UINT, ctypes.c_int, ctypes.c_int, w.UINT]
+    user32.LoadImageW.restype = w.HANDLE
     shell32.Shell_NotifyIconW.argtypes = [w.DWORD, ctypes.POINTER(NOTIFYICONDATA)]
     kernel32.GetModuleHandleW.restype = w.HINSTANCE
 
@@ -197,8 +201,9 @@ class Tray:
                                                 None, None, cls.hInstance, None)
             if not self._hwnd:
                 return
-            icon = w.HICON()
-            if not shell32.ExtractIconExW("shell32.dll", 13, None, ctypes.byref(icon), 1):
+            # the app's icon in the small size of the notification area (1 = IMAGE_ICON, 0x10 = from a file)
+            icon = user32.LoadImageW(None, str(ICON), 1, user32.GetSystemMetrics(49), user32.GetSystemMetrics(50), 0x10)
+            if not icon:
                 icon = user32.LoadIconW(None, 32512)  # the stock application icon
             self._icon = icon
             d = self._data(NIF_MESSAGE | NIF_ICON | NIF_TIP)

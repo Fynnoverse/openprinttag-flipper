@@ -43,6 +43,42 @@ const STR = {
     scanFirst: "– scan first –",
     scan: "Scan",
     scanning: "Scanning…",
+    reconnect: "Reconnect to {name}",
+    autoConnect: "Connect automatically",
+    "matTitle": "Materials",
+    "matMissing": "The Materials module is not available. Install or enable it to link tags to spools.",
+    "matLinked": "Linked to spool #{id}",
+    "matNotLinked": "This tag is not linked to a spool.",
+    "matAdd": "Add as spool",
+    "matLink": "Link",
+    "matUnlink": "Unlink",
+    "matSync": "Tag → Materials: update remaining weight",
+    "matPick": "Choose a spool…",
+    "matAdded": "Spool #{id} added and linked",
+    "matSynced": "Remaining weight updated",
+    "matFilled": "Editor filled from spool #{id}. Write it to a tag.",
+    "matNoKey": "Read or write a tag first to link it.",
+    "matCompare": "Tag {tag} g · Materials {materials} g",
+    "matPlace": "On {place}",
+    "matPull": "Materials → tag: take weight left into the editor",
+    "matPullWrite": "Materials → tag: take weight left and write the tag",
+    "matPulled": "Weight left of {weight} g taken from Materials. Now write the tag.",
+    "matPullNone": "The full weight of the spool or the weight left is missing.",
+    "matPicked": "Material \"{name}\" taken from Materials: values filled in.",
+    "slotTitle": "On the printer",
+    "slotPick": "Pick a slot…",
+    "slotSlot": "Slot",
+    "slotTool": "Tool",
+    "slotAssign": "Put spool on slot",
+    "slotAddAssign": "Add as spool and put on slot",
+    "slotDone": "Spool #{id} is on {slot} of {printer}.",
+    "slot_printing": "printing",
+    "slot_busy": "busy",
+    "slot_reported-loaded": "filament loaded",
+    "slot_reported-empty": "empty",
+    "slot_nfc": "read from its own tag",
+    "slot_load-interrupted": "load interrupted",
+    "srcSpool": "Spool in Materials",
     bleHint: "Pair once: Windows Settings → Bluetooth & devices → Add device → choose the Flipper and enter the PIN the Flipper shows. Then scan and connect here.",
     advanced: "Advanced",
     appPath: "App path on the Flipper",
@@ -162,6 +198,42 @@ const STR = {
     scanFirst: "– erst suchen –",
     scan: "Suchen",
     scanning: "Suche…",
+    reconnect: "Erneut mit {name} verbinden",
+    autoConnect: "Automatisch verbinden",
+    "matTitle": "Materials",
+    "matMissing": "Das Materials-Modul ist nicht verfügbar. Installiere oder aktiviere es, um Tags mit Spulen zu verknüpfen.",
+    "matLinked": "Verknüpft mit Spule #{id}",
+    "matNotLinked": "Dieser Tag ist mit keiner Spule verknüpft.",
+    "matAdd": "Als Spule anlegen",
+    "matLink": "Verknüpfen",
+    "matUnlink": "Verknüpfung lösen",
+    "matSync": "Tag → Materials: Restgewicht übertragen",
+    "matPick": "Spule wählen…",
+    "matAdded": "Spule #{id} angelegt und verknüpft",
+    "matSynced": "Restgewicht aktualisiert",
+    "matFilled": "Editor aus Spule #{id} gefüllt. Jetzt auf einen Tag schreiben.",
+    "matNoKey": "Erst einen Tag lesen oder schreiben, um ihn zu verknüpfen.",
+    "matCompare": "Tag {tag} g · Materials {materials} g",
+    "matPlace": "Liegt auf {place}",
+    "matPull": "Materials → Tag: Restgewicht in den Editor übernehmen",
+    "matPullWrite": "Materials → Tag: Restgewicht übernehmen und Tag schreiben",
+    "matPulled": "Restgewicht {weight} g aus Materials übernommen. Jetzt den Tag schreiben.",
+    "matPullNone": "Das Vollgewicht oder das Restgewicht der Spule fehlt.",
+    "matPicked": "Material „{name}“ aus Materials übernommen: Werte eingetragen.",
+    "slotTitle": "Am Drucker",
+    "slotPick": "Slot wählen…",
+    "slotSlot": "Slot",
+    "slotTool": "Werkzeug",
+    "slotAssign": "Spule auf Slot legen",
+    "slotAddAssign": "Als Spule anlegen und auf Slot legen",
+    "slotDone": "Spule #{id} liegt auf {slot} von {printer}.",
+    "slot_printing": "druckt gerade",
+    "slot_busy": "beschäftigt",
+    "slot_reported-loaded": "Filament geladen",
+    "slot_reported-empty": "leer",
+    "slot_nfc": "vom eigenen Tag gelesen",
+    "slot_load-interrupted": "Laden unterbrochen",
+    "srcSpool": "Spule in Materials",
     bleHint: "Einmalig koppeln: Windows-Einstellungen → Bluetooth und Geräte → Gerät hinzufügen → Flipper wählen und die PIN eingeben, die der Flipper zeigt. Danach hier suchen und verbinden.",
     advanced: "Erweitert",
     appPath: "App-Pfad auf dem Flipper",
@@ -330,6 +402,7 @@ const UNITS = { "degree_celsius": "°C", "C": "°C" };
 let schema = null;
 let tag = null;          // last tag info from server
 let connected = false;
+let connecting = false;
 let transportName = null;
 let lastRegions = null;
 let renderMsgs = () => [];  // current editor messages, rebuilt on language change
@@ -402,6 +475,7 @@ function setLang(l) {
   });
   applyStatic();
   setConnected(connected, transportName);
+  matRender();
   if (renderOverlay && !$("#overlay").hidden) renderOverlay();
   if (tag && schema) {
     // re-render the editor in the new language, keeping the current (unsaved) values
@@ -422,6 +496,37 @@ function setMode(m) {
   $("#usb-box").hidden = m !== "usb";
   $("#ble-box").hidden = m !== "ble";
   rememberDevice({ mode: m });
+}
+
+// The device of the last successful connect (older data only knows the selected mode).
+function lastConnected() {
+  const d = lastDevice();
+  const m = d.used || d.mode;
+  if (m === "ble" && d.address) return { mode: m, id: d.address, name: d.label || d.address };
+  if (m === "usb" && d.port) return { mode: m, id: d.port, name: d.port };
+  return null;
+}
+
+function showReconnect() {
+  const btn = $("#reconnect");
+  const last = lastConnected();
+  btn.hidden = connected || !last;
+  btn.disabled = connecting;
+  if (last) btn.textContent = t("reconnect", { name: last.name });
+}
+
+async function reconnect() {
+  const last = lastConnected();
+  if (!last || connecting) return;
+  setMode(last.mode);
+  if (last.mode === "usb") await loadPorts();
+  const sel = last.mode === "usb" ? $("#port") : $("#ble-dev");
+  if (![...sel.options].some((o) => o.value === last.id)) {
+    if (last.mode === "usb") return toast(t("noPort"), true);
+    bleOption(last.id, last.name, sel);
+  }
+  sel.value = last.id;
+  await connect();
 }
 
 // The remembered Bluetooth device stands in the list before any scan.
@@ -467,16 +572,19 @@ async function bleScan() {
 
 async function connect() {
   const btn = $("#connect");
+  connecting = true;
   btn.disabled = true; setT(btn, "connecting");
+  showReconnect();
   try {
     const body = { type: mode, app_path: $("#app-path").value.trim() };
     if (mode === "usb") body.port = $("#port").value; else body.address = $("#ble-dev").value;
     const r = await api("/api/connect", { body });
     toast(t("connectedToast", { t: r.transport }));
     const sel = mode === "usb" ? $("#port") : $("#ble-dev");
-    rememberDevice(mode === "usb" ? { mode, port: sel.value }
-      : { mode, address: sel.value, label: (sel.selectedOptions[0]?.textContent || sel.value).replace(/ \(.*dBm\)$/, "").replace(/ ★$/, "") });
+    rememberDevice(mode === "usb" ? { mode, used: mode, port: sel.value }
+      : { mode, used: mode, address: sel.value, label: (sel.selectedOptions[0]?.textContent || sel.value).replace(/ \(.*dBm\)$/, "").replace(/ ★$/, "") });
   } catch (e) { toast(e.message, true); }
+  connecting = false;
   setT(btn, "connect");
   await refreshStatus();
 }
@@ -492,7 +600,8 @@ function setConnected(c, transport) {
   const chip = $("#conn-chip");
   chip.className = "chip " + (c ? "on" : "off");
   chip.textContent = c ? t("connectedVia", { t: transport }) : t("notConnected");
-  $("#connect").disabled = c;
+  $("#connect").disabled = c || connecting;
+  showReconnect();
   $("#disconnect").disabled = !c;
   $("#read").disabled = !c;
   $("#write").disabled = !c || !tag;
@@ -504,6 +613,7 @@ let bridgeInfo = null;
 function renderBridge(b) {
   bridgeInfo = b || null;
   const linked = !!(b && b.linked);
+  matBridge(b);
   $("#bridge-form").hidden = linked;
   $("#bridge-on").hidden = !linked;
   if (!linked) return;
@@ -607,6 +717,7 @@ async function readTag() {
     const r = await api("/api/read", { body: {} });
     showTag(r.tag);
     toast(r.tag.decoded.ok ? t("readOk") : t("readNoData"));
+    await matKeep();
   } catch (e) { toast(e.message, true); }
   overlay(false);
 }
@@ -636,6 +747,7 @@ async function writeTag(confirmedOnFlipper = false) {
     const r = await api("/api/write", { body: { ...data, same_tag_only: same } });
     showTag(r.tag, true);
     toast(r.message || t("written"));
+    await matKeep();
   } catch (e) { toast(t("writeFailed", { e: e.message }), true); }
   overlay(false);
 }
@@ -689,12 +801,13 @@ function showTag(info, keepScroll = false) {
   }
   updateRegions(d.regions);
   updateSummary();
+  matShown();
   if (!keepScroll) window.scrollTo(0, 0);
 }
 
 function renderInfo() {
   if (!tag) return;
-  const src = { tag: t("srcTag"), file: t("srcFile"), new: t("srcNew") }[tag.source] || tag.source;
+  const src = { tag: t("srcTag"), file: t("srcFile"), new: t("srcNew"), spool: t("srcSpool") }[tag.source] || tag.source;
   $("#i-source").textContent = src;
   $("#i-uid").textContent = tag.uid || "–";
   $("#i-size").textContent = tag.size ? t("sizeBytes", { size: tag.size, n: tag.block_count, bs: tag.block_size }) : t("sizeDefault");
@@ -759,6 +872,7 @@ function buildForm(main, aux, decoded) {
     form.appendChild(c);
   }
   updateClassVisibility();
+  matForm();
 }
 
 function group(key, defs, section, values) {
@@ -1034,6 +1148,7 @@ let previewTimer = null;
 function changed(e) {
   if (e && e.target) { const w = e.target.closest(".f"); if (w) markSet(w); }
   updateSummary();
+  matRender();
   clearTimeout(previewTimer);
   previewTimer = setTimeout(preview, 350);
 }
@@ -1110,6 +1225,10 @@ async function init() {
   $("#bridge-push").onclick = () => bridgeCall("/api/bridge/push", {}, "bridgeSent");
   $("#bridge-pull").onclick = bridgePull;
   $("#bridge-unlink").onclick = () => bridgeCall("/api/bridge/unlink");
+  $("#reconnect").onclick = reconnect;
+  matInit();
+  $("#auto-connect").checked = !!lastDevice().auto;
+  $("#auto-connect").onchange = (e) => rememberDevice({ auto: e.target.checked });
   $("#read").onclick = readTag;
   $("#write").onclick = () => writeTag();
   $("#new").onclick = newData;
@@ -1131,6 +1250,7 @@ async function init() {
   if (last.mode === "ble" || last.mode === "usb") setMode(last.mode);
   const s = await refreshStatus();
   if (s && s.tag) showTag(s.tag);
+  if (last.auto && s && !s.connected) reconnect();
   setInterval(async () => {
     const st = await refreshStatus();
     if (st && !$("#overlay").hidden && st.device_status) $("#ov-text").textContent = st.device_status;

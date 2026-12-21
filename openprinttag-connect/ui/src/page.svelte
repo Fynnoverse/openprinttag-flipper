@@ -265,6 +265,13 @@
   const connect = () =>
     act(() => api.connect(mode === 'usb' ? { type: 'usb', port } : { type: 'ble', address: bleAddr }));
 
+  // The module keeps the target of the last successful connect ("usb:<port>", "ble:<address>").
+  const lastDevice = $derived(st?.target?.replace(/^(usb|ble):/, '') ?? '');
+  const reconnect = () => {
+    const [, type, id] = /^(usb|ble):(.+)$/.exec(st?.target ?? '') ?? [];
+    if (type) act(() => api.connect(type === 'usb' ? { type, port: id! } : { type, address: id! }));
+  };
+
   // --------------------------------------------------------------- editor --
   let timer: ReturnType<typeof setTimeout> | undefined;
   const changed = () => {
@@ -841,6 +848,9 @@
             {:else}
               <p class="text-xs text-muted-foreground">{t('openprinttag.conn.bleHint')}</p>
             {/if}
+          {/if}
+          {#if lastDevice && !st?.connected}
+            <Button class={WRAP} variant="secondary" disabled={busy} onclick={reconnect}>{t('openprinttag.conn.reconnect', { device: lastDevice })}</Button>
           {/if}
           <div class="flex flex-wrap gap-2">
             <Button pending={busy && st?.job.kind === 'connect'} disabled={busy} onclick={connect}>{t('openprinttag.conn.connect')}</Button>

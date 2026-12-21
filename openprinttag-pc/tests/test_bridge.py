@@ -396,3 +396,37 @@ def test_the_link_survives_a_restart_with_token_and_key_encrypted(tmp_path, monk
     assert bridge_store.load() is None  # a damaged file means: link again, no crash
     bridge_store.clear()
     assert not (tmp_path / "bridge.json").exists()
+
+
+def test_page_requests_use_the_token_only_and_stay_on_the_list():
+    seen = []
+
+    async def answer(request):
+        seen.append((request.method, request.path_qs, request.headers.get("Authorization"), await request.text()))
+        return web.json_response({"rows": []})
+
+    async def go():
+        app = web.Application()
+        app.router.add_route("*", "/{tail:.*}", answer)
+        server = TestServer(app)
+        await server.start_server()
+        b = Bridge()
+        b.preset(f"http://127.0.0.1:{server.port}/api/v1/modules/own.ns", FakeConnect.TOKEN, FakeConnect.KEY)
+        try:
+            await b.api("own", "PUT", "/links/uid-e004", body={"spool_id": 1})
+            await b.api("materials", "GET", "/spools", query={"offset": 0, "limit": 100})
+            for bad in (("own", "POST", "/bridge/detach"), ("materials", "DELETE", "/spools/1"),
+                        ("materials", "GET", "/materials/.."), ("own", "DELETE", "/links/a/b"),
+                        ("other", "GET", "/spools")):
+                with pytest.raises(BridgeError):
+                    await b.api(*bad)
+        finally:
+            await b.close()
+            await server.close()
+
+    asyncio.run(go())
+    assert [s[:2] for s in seen] == [
+        ("PUT", "/api/v1/modules/own.ns/links/uid-e004"),
+        ("GET", "/api/v1/modules/com.github.aux.prusa3d.materials/spools?offset=0&limit=100"),
+    ]
+    assert all(s[2] == f"Bearer {FakeConnect.TOKEN}" and FakeConnect.KEY not in s[3] for s in seen)

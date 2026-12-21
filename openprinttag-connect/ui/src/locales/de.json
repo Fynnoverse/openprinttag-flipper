@@ -11,6 +11,7 @@
   "openprinttag.conn.scanning": "Suche…",
   "openprinttag.conn.none": "– nichts gefunden –",
   "openprinttag.conn.connect": "Verbinden",
+  "openprinttag.conn.reconnect": "Erneut mit {device} verbinden",
   "openprinttag.conn.disconnect": "Trennen",
   "openprinttag.conn.connected": "Verbunden über {transport}",
   "openprinttag.conn.disconnected": "Nicht verbunden",

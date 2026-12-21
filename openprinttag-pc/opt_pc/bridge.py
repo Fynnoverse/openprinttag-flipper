@@ -39,6 +39,27 @@ POLL_TIMEOUT = 20.0  # the extension answers a poll after about 8 seconds
 CALL_TIMEOUT = 15.0
 RETRY_FOR = 60.0  # how long a lost connection is retried before the bridge gives up
 MAX_BODY = 256 * 1024
+MAX_API_BODY = 4 * 1024 * 1024  # the saved tags of the links and the catalogue are larger
+
+# What this computer's page may ask Connect besides the bridge: exactly what the extension's
+# own page asks. "own" is the OpenPrintTag module, "materials" Prusa's Materials module.
+MATERIALS = "com.github.aux.prusa3d.materials"
+_SEG = r"(?!\.{1,2}(?:/|$))[A-Za-z0-9._-]+"
+API_ROUTES = [(module, method, re.compile(path)) for module, method, path in (
+    ("own", "GET", r"/links"),
+    ("own", "PUT", rf"/links/{_SEG}"),
+    ("own", "DELETE", rf"/links/{_SEG}"),
+    ("materials", "GET", r"/spools"),
+    ("materials", "POST", r"/spools"),
+    ("materials", "PATCH", r"/spools/[0-9]+"),
+    ("materials", "GET", r"/materials"),
+    ("materials", "GET", rf"/materials/{_SEG}"),
+    ("materials", "POST", r"/custom-materials"),
+    ("materials", "GET", r"/catalogue/brands"),
+    ("materials", "GET", r"/printers"),
+    ("materials", "GET", rf"/printers/{_SEG}/tools"),
+    ("materials", "PUT", rf"/printers/{_SEG}/tools/{_SEG}"),
+)]
 
 
 class BridgeError(Exception):
@@ -203,6 +224,44 @@ class Bridge:
             except (OSError, asyncio.TimeoutError, ssl.SSLError, AttributeError):
                 shown = ""
             raise CertError("Connect uses a certificate that is not trusted (Connect Local brings its own).", shown)
+        except aiohttp.ClientError as e:
+            raise BridgeError(f"Connect cannot be reached: {e.__class__.__name__}")
+
+    # ------------------------------------------------- the page's requests --
+
+    async def api(self, module: str, method: str, path: str, query: dict | None = None,
+                  body: dict | None = None):
+        """One request of the extension's page, made with the token. The bridge key is not
+        sent: these are ordinary routes, and Materials must never see it."""
+        if not self.linked:
+            raise BridgeError("Not linked to Connect.")
+        if not any(m == module and v == method and p.fullmatch(path) for m, v, p in API_ROUTES):
+            raise BridgeError("This request is not allowed.")
+        base = self.url if module == "own" else self.url.rsplit("/", 1)[0] + "/" + MATERIALS
+        http = await self._client()
+        try:
+            async with http.request(
+                method,
+                base + path,
+                params={k: str(v) for k, v in (query or {}).items()},
+                json=body,
+                headers={"Authorization": f"Bearer {self.token}", "Accept": "application/json"},
+                allow_redirects=False,  # a redirect would carry the token somewhere else
+            ) as r:
+                raw = bytearray()
+                async for chunk in r.content.iter_chunked(64 * 1024):
+                    raw += chunk
+                    if len(raw) > MAX_API_BODY:
+                        raise BridgeError("Connect answered with more data than expected.")
+                try:
+                    data = json.loads(raw or b"{}")
+                except ValueError:
+                    data = {}
+                if r.status >= 300:
+                    raise BridgeError(_problem(data) or f"Connect answered HTTP {r.status}.")
+                return data
+        except asyncio.TimeoutError:
+            raise BridgeError("Connect did not answer in time.")
         except aiohttp.ClientError as e:
             raise BridgeError(f"Connect cannot be reached: {e.__class__.__name__}")
 

@@ -22,8 +22,11 @@ static void remote_send_text(OptApp* app, uint8_t type, const char* text) {
 
 /* How long the Flipper waits for the PC to answer a request made on it. */
 #define REMOTE_ANSWER_MS 10000
+/* How long an outcome stays on screen before the menu returns. */
+#define REMOTE_RESULT_MS 3000
 
 static void remote_set_status(OptApp* app, const char* status) {
+    app->remote_result = false;
     strlcpy(app->remote_status, status, sizeof(app->remote_status));
     popup_set_text(app->popup, app->remote_status, 64, 24, AlignCenter, AlignTop);
     if(app->remote_menu) {
@@ -32,9 +35,15 @@ static void remote_set_status(OptApp* app, const char* status) {
     }
 }
 
+static void remote_set_result(OptApp* app, const char* status) {
+    remote_set_status(app, status);
+    app->remote_result = true;
+    furi_timer_start(app->remote_timer, furi_ms_to_ticks(REMOTE_RESULT_MS));
+}
+
 static void remote_timer_cb(void* ctx) {
     OptApp* app = ctx;
-    view_dispatcher_send_custom_event(app->vd, OptEvRemoteWaitTimeout);
+    view_dispatcher_send_custom_event(app->vd, OptEvRemoteTimeout);
 }
 
 static void remote_menu_cb(void* ctx, uint32_t index) {
@@ -139,7 +148,7 @@ static void handle_command(OptApp* app) {
         size_t n = arg_len < sizeof(text) - 1 ? arg_len : sizeof(text) - 1;
         memcpy(text, arg, n);
         text[n] = 0;
-        remote_set_status(app, text);
+        remote_set_result(app, text);
         return;
     }
     /* any new command cancels a running poller */
@@ -148,7 +157,7 @@ static void handle_command(OptApp* app) {
         notification_message(app->notifications, &sequence_blink_stop);
     }
     if(cmd == 0x03) { /* CANCEL */
-        remote_set_status(app, opt_tr(S_PcCancelled));
+        remote_set_result(app, opt_tr(S_PcCancelled));
         remote_send_text(app, 0x90, "cancelled");
         return;
     }
@@ -210,7 +219,13 @@ bool opt_scene_remote_on_event(void* ctx, SceneManagerEvent ev) {
     case OptEvRemoteMenuWrite:
         if(remote_confirm_write(app)) remote_request(app, 0x86);
         break;
-    case OptEvRemoteWaitTimeout: remote_set_status(app, opt_tr(S_PcNoAnswer)); break;
+    case OptEvRemoteTimeout:
+        if(app->poller) break; /* queued before a newer read/write began */
+        if(app->remote_result)
+            remote_show_menu(app);
+        else
+            remote_set_result(app, opt_tr(S_PcNoAnswer));
+        break;
     case OptEvRpcData: handle_command(app); break;
     case OptEvRpcExit: view_dispatcher_stop(app->vd); break;
     case OptEvTagRead: {
@@ -226,7 +241,7 @@ bool opt_scene_remote_on_event(void* ctx, SceneManagerEvent ev) {
         if(n > OPT_MAX_MEM - 11) n = OPT_MAX_MEM - 11;
         memcpy(b + 11, app->rx_mem, n);
         remote_send(app, 0x81, b, 11 + n);
-        remote_set_status(app, opt_tr(S_PcTagRead));
+        remote_set_result(app, opt_tr(S_PcTagRead));
         break;
     }
     case OptEvTagWritten: {
@@ -243,10 +258,10 @@ bool opt_scene_remote_on_event(void* ctx, SceneManagerEvent ev) {
             size_t n = strlen(app->result_msg);
             memcpy(b + 10, app->result_msg, n);
             remote_send(app, 0x82, b, 10 + n);
-            remote_set_status(app, opt_tr(S_PcWriteOk));
+            remote_set_result(app, opt_tr(S_PcWriteOk));
         } else {
             remote_send_text(app, 0xE0, app->result_msg);
-            remote_set_status(app, opt_tr(S_PcWriteFailed));
+            remote_set_result(app, opt_tr(S_PcWriteFailed));
         }
         break;
     }
