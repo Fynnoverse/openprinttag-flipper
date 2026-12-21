@@ -42,6 +42,8 @@ static void scene_start_enter(void* ctx) {
 
 static bool scene_start_event(void* ctx, SceneManagerEvent ev) {
     OptApp* app = ctx;
+    /* Back here would close the app: unhandled only when confirmed */
+    if(ev.type == SceneManagerEventTypeBack) return !opt_app_confirm_exit(app);
     if(ev.type != SceneManagerEventTypeCustom) return false;
     uint32_t e = ev.event;
     scene_manager_set_scene_state(app->sm, OptSceneStart, e);

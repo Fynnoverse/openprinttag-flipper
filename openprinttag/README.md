@@ -59,6 +59,9 @@ PC app / Connect page. Write tag first asks "Write tag?" (the default is **No**;
 writes the data currently in the editor of the PC app / Connect page. Both need the page open on the computer;
 if nothing answers within 10 seconds the Flipper says so.
 
+Back in the main menu (and in the PC menu) does not close the app at once: it asks "Exit app?" first; only the
+right button (**Yes**) closes it.
+
 ### Notes
 - Password-protected tags (`protect_page_unlockable`): the main region is write protected; writing then aborts with a message. Aux stays writable.
 - When you write data to a *different* tag, `instance_uuid` is removed (it belongs to the UID of the original tag).
@@ -129,6 +132,9 @@ Rechner laufen musst. Tag lesen führt dasselbe Lesen aus wie der Lesen-Knopf am
 PC-App / Connect-Seite. Tag schreiben fragt zuerst „Tag schreiben?“ (Vorgabe ist **Nein**; Zurück heißt ebenfalls
 Nein) und schreibt dann die Daten, die gerade im Editor der PC-App / Connect-Seite stehen. Beides braucht die
 geöffnete Seite am Rechner; antwortet nichts innerhalb von 10 Sekunden, meldet das der Flipper.
+
+Zurück im Hauptmenü (und im PC-Menü) schließt die App nicht sofort: Sie fragt zuerst „App beenden?“; nur die rechte
+Taste (**Ja**) beendet sie.
 
 ### Hinweise
 - Mit Passwort geschützte Tags (`protect_page_unlockable`): der Main-Bereich ist schreibgeschützt; das Schreiben bricht dann mit einer Meldung ab. Aux bleibt beschreibbar.

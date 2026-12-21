@@ -185,6 +185,16 @@ static bool custom_cb(void* ctx, uint32_t event) {
     return scene_manager_handle_custom_event(app->sm, event);
 }
 
+bool opt_app_confirm_exit(OptApp* app) {
+    DialogMessage* m = dialog_message_alloc();
+    dialog_message_set_header(m, opt_tr(S_ExitHeader), 64, 0, AlignCenter, AlignTop);
+    dialog_message_set_text(m, opt_tr(S_ExitText), 64, 32, AlignCenter, AlignCenter);
+    dialog_message_set_buttons(m, opt_tr(S_PcNo), NULL, opt_tr(S_PcYes));
+    DialogMessageButton r = dialog_message_show(app->dialogs, m);
+    dialog_message_free(m);
+    return r == DialogMessageButtonRight;
+}
+
 static bool back_cb(void* ctx) {
     OptApp* app = ctx;
     return scene_manager_handle_back_event(app->sm);

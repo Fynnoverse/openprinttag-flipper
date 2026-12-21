@@ -175,6 +175,8 @@ size_t opt_app_build_image(OptApp* app, uint8_t* out, char* err, size_t err_len)
 bool opt_app_save_file(OptApp* app, const char* name);
 bool opt_app_load_file(OptApp* app);
 void opt_app_new_data(OptApp* app);
+/* Asks before the app closes; one press of Back must not do it. */
+bool opt_app_confirm_exit(OptApp* app);
 
 /* PC remote mode (opt_remote.c) */
 bool opt_remote_attach(OptApp* app, const char* args);

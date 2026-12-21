@@ -102,6 +102,8 @@ typedef enum {
     S_PcTagRead,
     S_PcWriteOk,
     S_PcWriteFailed,
+    S_ExitHeader,
+    S_ExitText,
     S_Count,
 } OptStr;
 

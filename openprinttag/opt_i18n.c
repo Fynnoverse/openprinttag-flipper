@@ -96,6 +96,8 @@ static const char* const opt_strings[OptLangCount][S_Count] = {
             [S_PcTagRead] = "Tag read, sent to PC.\nBack = menu",
             [S_PcWriteOk] = "Write OK.\nBack = menu",
             [S_PcWriteFailed] = "Write FAILED.\nBack = menu",
+            [S_ExitHeader] = "Exit app?",
+            [S_ExitText] = "Data not saved or\nwritten is lost.",
         },
     [OptLangDe] =
         {
@@ -182,6 +184,8 @@ static const char* const opt_strings[OptLangCount][S_Count] = {
             [S_PcTagRead] = "Tag gelesen, an PC.\nZurueck = Menue",
             [S_PcWriteOk] = "Schreiben OK.\nZurueck = Menue",
             [S_PcWriteFailed] = "Schreibfehler.\nZurueck = Menue",
+            [S_ExitHeader] = "App beenden?",
+            [S_ExitText] = "Nicht Gespeichertes\ngeht verloren.",
         },
 };
 

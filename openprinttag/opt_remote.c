@@ -191,7 +191,7 @@ bool opt_scene_remote_on_event(void* ctx, SceneManagerEvent ev) {
     OptApp* app = ctx;
     if(ev.type == SceneManagerEventTypeBack) {
         if(app->remote_menu) {
-            view_dispatcher_stop(app->vd);
+            if(opt_app_confirm_exit(app)) view_dispatcher_stop(app->vd);
         } else {
             /* from a popup back to the menu; a read/write the PC is waiting
              * for is ended, so the PC does not wait for its timeout */
