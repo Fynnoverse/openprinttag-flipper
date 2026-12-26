@@ -5,7 +5,7 @@
 ## English
 
 Reads, edits and writes Prusa **OpenPrintTag** NFC tags (ISO 15693 / NFC-V, NXP ICODE SLIX2).
-Built against the Momentum SDK `mntm-012` (API 87.1).
+Built against the SDK of the Momentum firmware (release channel).
 
 ### Why a Flipper Zero?
 
@@ -14,21 +14,27 @@ spool to the reader. The Flipper is mobile: the reader/writer comes to the spool
 [main README](../README.md#why-a-flipper-zero).
 
 ### Installation
-- Copy `dist/openprinttag.fap` to the SD card into `apps/NFC/`, **or**
-- connect the Flipper via USB and run `ufbt launch` in the project folder.
 
-Rebuild:
+There is no prebuilt `.fap`; the app is built with [ufbt](https://pypi.org/project/ufbt/) (`pip install ufbt`).
+Load the Momentum SDK once:
+
 ```
 ufbt update --index-url=https://up.momentum-fw.dev/firmware/directory.json --channel=release
-ufbt
 ```
+
+Then, in this folder, either
+
+- connect the Flipper via USB and run `ufbt launch` (builds, installs and starts the app), **or**
+- run `ufbt` and copy `dist/openprinttag.fap` to the SD card into `apps/NFC/`.
+
+If the Flipper reports an API mismatch after a firmware update, run both steps again.
 
 ### Features
 | Menu | What it does |
 |---|---|
 | Read tag | Reads the tag and parses the layout (CC → NDEF → `application/vnd.openprinttag` → meta/main/aux) |
 | View data | All fields in readable form, including remaining weight (actual/nominal weight − consumed) |
-| Edit material (main) | All 60 main fields: enums (material type …), tags/certifications (multi-select), colors (RGBA), Lab, temperatures, weights, dates (YYYYMMDD), UUIDs, GTIN … |
+| Edit material (main) | All main fields of the specification: enums (material type …), tags/certifications (multi-select), colors (RGBA), Lab, temperatures, weights, dates (YYYYMMDD), UUIDs, GTIN … |
 | Edit usage (aux) | consumed_weight, workgroup, storage location, purchase price/date … |
 | Write to tag | Writes only changed 4-byte blocks and reads each one back to verify. If the tag has no OpenPrintTag layout, it is formatted like Prusa's `nfc_initialize.py` does (aux 32 B, counter block 79 is left untouched) |
 | New empty data | Empty data set (material class = FFF) |
@@ -73,14 +79,14 @@ right button (**Yes**) closes it.
 - `opt_core.c` – CBOR codec, NDEF/TLV layout, initialization (platform independent, tested against Prusa's test vectors)
 - `opt_fields.c` – field definitions (English and German labels) and enum tables
 - `opt_i18n.c` – UI texts (English/German) and the language setting
-- `opt_nfc.c` – NFC-V read/write (own WRITE SINGLE BLOCK frame, because mntm-012 exports no write API)
+- `opt_nfc.c` – NFC-V read/write (own WRITE SINGLE BLOCK frame, because the Momentum SDK exports no write API)
 - `opt_scenes.c`, `opt_app.c` – UI
 - `opt_remote.c` – PC mode (RPC data exchange)
 
 ## Deutsch
 
 Liest, bearbeitet und schreibt Prusa **OpenPrintTag** NFC-Tags (ISO 15693 / NFC-V, NXP ICODE SLIX2).
-Gebaut gegen das Momentum-SDK `mntm-012` (API 87.1).
+Gebaut gegen das SDK der Momentum-Firmware (Release-Kanal).
 
 ### Warum ein Flipper Zero?
 
@@ -89,21 +95,27 @@ Reader. Der Flipper ist mobil: Der Reader/Writer kommt zur Spule, wo immer sie g
 [Haupt-README](../README.md#warum-ein-flipper-zero).
 
 ### Installation
-- `dist/openprinttag.fap` auf die SD-Karte nach `apps/NFC/` kopieren, **oder**
-- Flipper per USB verbinden und im Projektordner `ufbt launch` ausführen.
 
-Neu bauen:
+Eine fertige `.fap` gibt es nicht; die App wird mit [ufbt](https://pypi.org/project/ufbt/) gebaut (`pip install ufbt`).
+Einmal das Momentum-SDK laden:
+
 ```
 ufbt update --index-url=https://up.momentum-fw.dev/firmware/directory.json --channel=release
-ufbt
 ```
+
+Danach in diesem Ordner entweder
+
+- den Flipper per USB verbinden und `ufbt launch` ausführen (baut, installiert und startet die App), **oder**
+- `ufbt` ausführen und `dist/openprinttag.fap` auf die SD-Karte nach `apps/NFC/` kopieren.
+
+Meldet der Flipper nach einem Firmware-Update eine nicht passende API, beide Schritte wiederholen.
 
 ### Funktionen
 | Menü (EN / DE) | Was es tut |
 |---|---|
 | Read tag / Tag lesen | Tag lesen, Layout (CC → NDEF → `application/vnd.openprinttag` → meta/main/aux) parsen |
 | View data / Daten anzeigen | Alle Felder lesbar inkl. Restgewicht (actual/nominal weight − consumed) |
-| Edit material (main) / Material bearb. (main) | Alle 60 Main-Felder: Enums (Materialtyp …), Tags/Zertifikate (Mehrfachauswahl), Farben (RGBA), Lab, Temperaturen, Gewichte, Datum (JJJJMMTT), UUIDs, GTIN … |
+| Edit material (main) / Material bearb. (main) | Alle Main-Felder der Spezifikation: Enums (Materialtyp …), Tags/Zertifikate (Mehrfachauswahl), Farben (RGBA), Lab, Temperaturen, Gewichte, Datum (JJJJMMTT), UUIDs, GTIN … |
 | Edit usage (aux) / Nutzung bearb. (aux) | consumed_weight, workgroup, Lagerort, Kaufpreis/-datum … |
 | Write to tag / Auf Tag schreiben | Schreibt nur geänderte 4-Byte-Blöcke und liest jeden zur Prüfung zurück. Hat der Tag kein OpenPrintTag-Layout, wird er wie mit Prusas `nfc_initialize.py` formatiert (aux 32 B, Zählerblock 79 bleibt unberührt) |
 | New empty data / Neue leere Daten | Leerer Datensatz (Material class = FFF) |
@@ -149,6 +161,6 @@ Taste (**Ja**) beendet sie.
 - `opt_core.c` – CBOR-Codec, NDEF/TLV-Layout, Initialisierung (plattformunabhängig, gegen Prusas Testvektoren getestet)
 - `opt_fields.c` – Felddefinitionen (englische und deutsche Bezeichnungen) und Enum-Tabellen
 - `opt_i18n.c` – Oberflächentexte (Englisch/Deutsch) und Spracheinstellung
-- `opt_nfc.c` – NFC-V lesen/schreiben (eigener WRITE-SINGLE-BLOCK-Frame, da mntm-012 keine Write-API exportiert)
+- `opt_nfc.c` – NFC-V lesen/schreiben (eigener WRITE-SINGLE-BLOCK-Frame, da das Momentum-SDK keine Write-API exportiert)
 - `opt_scenes.c`, `opt_app.c` – UI
 - `opt_remote.c` – PC-Modus (RPC-Datenaustausch)

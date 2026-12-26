@@ -29,10 +29,10 @@ attached to – plugged in by USB or within Bluetooth range – and serves its p
 
 There is deliberately no ready-made `.exe` and no build step for one:
 
-- **One code base for Windows and Linux.** `start.bat` (plus a Python environment) works on both; an `.exe` would
+- **One code base for Windows and Linux.** The same Python code runs on both; an `.exe` would
   only cover Windows and Linux would need its own binary.
 - **Nothing to trust blindly.** The app talks to the Flipper over USB/Bluetooth and holds the Connect token and
-  bridge key in memory. Started from source, you can see exactly what runs; a prebuilt binary has to be taken on faith.
+  bridge key. Started from source, you can see exactly what runs; a prebuilt binary has to be taken on faith.
 - **No Windows warnings.** Unsigned PyInstaller `.exe` files often trigger SmartScreen warnings and antivirus false
   positives; code signing costs money and is hard to justify for an open-source project.
 - **Little maintenance.** A build needs CI, releases, signing and tests on every target, plus native pieces
@@ -40,7 +40,7 @@ There is deliberately no ready-made `.exe` and no build step for one:
 - **A self-built `.exe` would not help.** Building it yourself still requires Python 3.10+, the environment and
   PyInstaller, which is the same hurdle as `start.bat`, plus one more step. `start.bat` is already a double-click.
 - **A local web page instead of a desktop window.** The interface is served only on this computer
-  (http://127.0.0.1:8765) and opened in your browser. That needs no GUI toolkit, looks the same everywhere and is
+  (http://127.0.0.1:8765) and shown by your browser. That needs no GUI toolkit, looks the same everywhere and is
   reachable from nothing else on the network.
 
 A prebuilt `.exe` would only make sense as a ready-made download for people without Python, and then together with
@@ -48,10 +48,11 @@ a proper release process (e.g. GitHub Actions) and possibly code signing.
 
 ### Getting started
 
-1. Put the app on the Flipper (in the `openprinttag` folder: `ufbt launch`); it is then located at
+1. Put the app on the Flipper (see the [Flipper app](../openprinttag/README.md#installation)); it is then located at
    `/ext/apps/NFC/openprinttag.fap`.
-2. Double-click `start.bat`. On the first start a Python environment is created (Python 3.10+ required).
-   Then the browser opens http://127.0.0.1:8765.
+2. **Windows:** double-click `start.bat`. On the first start a Python environment is created (Python 3.10+ required).
+   Then the app opens in its own window (Edge/Chrome app mode: no tabs, no address bar), or in the browser if
+   neither is installed. **Linux:** see [below](#linux).
 3. On the left choose the USB port or Bluetooth device, then **Connect**. The app starts on the Flipper
    by itself ("OpenPrintTag PC mode"). Close qFlipper/lab.flipper.net first and keep the Flipper unlocked.
    Next time **Reconnect to …** takes the last device with one click; with **Connect automatically** the page does
@@ -59,13 +60,29 @@ a proper release process (e.g. GitHub Actions) and possibly code signing.
 4. **Read tag**, hold the tag to the back of the Flipper, edit the fields, **Write to tag**.
 
 **Desktop shortcut:** run `create-shortcut.bat` once. The shortcut "OpenPrintTag PC" starts the app without a
-console window and opens it as its own window (Edge/Chrome app mode: no tabs, no address bar). The first
-start (environment setup) is shown in a console. Clicking it again while the app runs just brings up the window
-again. To stop the app, end `pythonw.exe` in the Task Manager (or run `start.bat --console` and close its console).
+console window. The first start (environment setup) is shown in a console. Clicking it again while the app runs just
+opens the window again.
+
+**Stopping the app (Windows):** closing the window does not stop it; the Flipper and the bridge stay active. Right-click
+the icon in the notification area → **Quit OpenPrintTag PC**. `start.bat --console` shows the log in a console, where
+Ctrl+C stops the app.
+
+#### Linux
+
+In the `openprinttag-pc` folder:
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python run.py          # --window opens an app window instead of a browser tab
+```
+
+Later only the last line is needed; Ctrl+C stops the app. For USB your user needs access to the serial port (usually
+the group `dialout`).
 
 ### Bluetooth
 
-Turn on Bluetooth on the Flipper and pair the Flipper with Windows once: Settings → Bluetooth & devices →
+Turn on Bluetooth on the Flipper and pair the Flipper with the computer once. Windows: Settings → Bluetooth & devices →
 Add device → Bluetooth → choose the Flipper and enter the PIN the Flipper shows (the app itself
 cannot enter a PIN). Then use "Bluetooth → Scan" in the app and connect.
 
@@ -80,12 +97,15 @@ The Flipper does not have to be at the printer. Link this app to the Connect ser
 
 This computer connects *out* to Connect (HTTPS long polling), so it can sit behind any router; Connect needs no
 way in. In the app, card **Prusa Connect bridge**: enter the module address on the server
-(`https://<server>/api/v1/modules/<namespace>`) an API token of the server with at least the **operate**
+(the extension's page in Connect shows it ready to copy), an API token of the server with at least the **operate**
 scope (Connect → account → API credentials) and the **bridge key**, a second secret that you set in the module's
-options on the server (`bridge_key`, 16 characters or more; without it the bridge is off). Token and key stay in
-memory and are never shown again. Alternatively start with `--bridge-url <address>` and the environment variables
+options on the server (`bridge_key`, 16 characters or more; without it the bridge is off). On Windows the
+link is kept for the next start, with token and key encrypted for your Windows account; **Unlink** deletes it. On Linux
+nothing is stored and you link again after a start. If Connect uses its own certificate, the app shows the fingerprint and
+asks whether to trust it. Alternatively start with `--bridge-url <address>` and the environment variables
 `OPT_BRIDGE_TOKEN` and `OPT_BRIDGE_KEY`.
-Connect the Flipper first, then tick *Let Connect use this Flipper*. Use https: over plain http the token
+With *Keep in sync with Connect* ticked, the Flipper is shared as soon as it is connected and tags go to
+Connect by themselves. Use https: over plain http the token
 travels unencrypted (the app warns). Only one Flipper is attached to a module at a time; a Flipper connected
 on the Connect server itself is replaced, and a bridge that stays silent for 30 seconds is dropped.
 
@@ -106,7 +126,11 @@ tag links are the ones the extension keeps, so both show the same. It needs Prus
 
 ### Development
 
-    .venv\Scripts\python.exe -m pytest tests
+Run the tests on Windows (cmd), with the environment `start.bat` created:
+
+    "%LOCALAPPDATA%\OpenPrintTagPC\venv\Scripts\python.exe" -m pytest tests
+
+On Linux: `.venv/bin/python -m pytest tests`.
 
 UI texts live in `opt_pc/static/app.js` (`STR`, `LABELS`); server messages in `opt_pc/i18n.py`
 (the browser sends its language in the `X-Lang` header).
@@ -139,10 +163,10 @@ Rechner (http://127.0.0.1:8765). Soll der Flipper an einem Prusa-Connect-Server 
 
 Es gibt bewusst keine fertige `.exe` und keinen Build-Vorgang dafür:
 
-- **Ein Code-Stand für Windows und Linux.** `start.bat` (plus Python-Umgebung) läuft auf beiden; eine `.exe`
+- **Ein Code-Stand für Windows und Linux.** Derselbe Python-Code läuft auf beiden; eine `.exe`
   gäbe es nur für Windows, für Linux bräuchte es ein eigenes Binary.
-- **Nichts, was man blind glauben muss.** Die App spricht per USB/Bluetooth mit dem Flipper und hält Connect-Token
-  und Bridge-Schlüssel im Arbeitsspeicher. Aus dem Quellcode gestartet sieht man genau, was läuft; ein fertiges
+- **Nichts, was man blind glauben muss.** Die App spricht per USB/Bluetooth mit dem Flipper und kennt Connect-Token
+  und Bridge-Schlüssel. Aus dem Quellcode gestartet sieht man genau, was läuft; ein fertiges
   Binary muss man einfach glauben.
 - **Keine Windows-Warnungen.** Ungesignierte PyInstaller-`.exe` lösen oft SmartScreen-Warnungen und
   Virenscanner-Fehlalarme aus; eine Code-Signatur kostet Geld und ist für ein Open-Source-Projekt schwer zu rechtfertigen.
@@ -151,7 +175,7 @@ Es gibt bewusst keine fertige `.exe` und keinen Build-Vorgang dafür:
 - **Ein selbst gebautes `.exe` brächte nichts.** Wer selbst baut, braucht trotzdem Python 3.10+, die Umgebung und
   PyInstaller, also dieselbe Hürde wie bei `start.bat`, plus einen Schritt mehr. `start.bat` ist schon ein Doppelklick.
 - **Lokale Webseite statt Desktop-Fenster.** Die Oberfläche wird nur auf diesem Rechner ausgeliefert
-  (http://127.0.0.1:8765) und im Browser geöffnet. Dafür braucht es kein GUI-Toolkit, sie sieht überall gleich aus
+  (http://127.0.0.1:8765) und vom Browser angezeigt. Dafür braucht es kein GUI-Toolkit, sie sieht überall gleich aus
   und ist aus dem Netzwerk nicht erreichbar.
 
 Eine fertige `.exe` wäre nur als Download für Leute ohne Python sinnvoll, dann zusammen mit einem richtigen
@@ -159,10 +183,11 @@ Release-Prozess (z. B. GitHub Actions) und möglichst Code-Signatur.
 
 ### Start
 
-1. Die App auf den Flipper bringen (im Ordner `openprinttag`: `ufbt launch`), sie liegt dann unter
+1. Die App auf den Flipper bringen (siehe [Flipper-App](../openprinttag/README.md#installation-1)), sie liegt dann unter
    `/ext/apps/NFC/openprinttag.fap`.
-2. `start.bat` doppelklicken. Beim ersten Start wird eine Python-Umgebung angelegt (Python 3.10+ nötig).
-   Danach öffnet sich der Browser auf http://127.0.0.1:8765.
+2. **Windows:** `start.bat` doppelklicken. Beim ersten Start wird eine Python-Umgebung angelegt (Python 3.10+ nötig).
+   Danach öffnet sich die App in einem eigenen Fenster (Edge/Chrome-App-Modus: ohne Tabs und Adressleiste) oder im
+   Browser, wenn beide fehlen. **Linux:** siehe [unten](#linux-1).
 3. Links USB-Port oder Bluetooth-Gerät wählen, **Verbinden**. Die App startet auf dem Flipper
    von selbst („OpenPrintTag PC mode“). qFlipper/lab.flipper.net vorher schließen, Flipper entsperrt lassen.
    Beim nächsten Mal nimmt **Erneut mit … verbinden** das letzte Gerät mit einem Klick; mit **Automatisch verbinden**
@@ -170,14 +195,29 @@ Release-Prozess (z. B. GitHub Actions) und möglichst Code-Signatur.
 4. **Tag lesen**, Tag an die Rückseite des Flippers halten, Felder bearbeiten, **Auf Tag schreiben**.
 
 **Desktop-Verknüpfung:** einmal `create-shortcut.bat` ausführen. Die Verknüpfung „OpenPrintTag PC“ startet die App
-ohne Konsolenfenster und öffnet sie als eigenes Fenster (Edge/Chrome-App-Modus: ohne Tabs und Adressleiste). Der
-erste Start (Einrichtung der Umgebung) wird in einer Konsole angezeigt. Erneutes Anklicken, während die App läuft,
-zeigt nur das Fenster wieder an. Zum Beenden `pythonw.exe` im Task-Manager beenden (oder `start.bat --console` nutzen und
-dessen Konsole schließen).
+ohne Konsolenfenster. Der erste Start (Einrichtung der Umgebung) wird in einer Konsole angezeigt. Erneutes Anklicken,
+während die App läuft, öffnet nur das Fenster wieder.
+
+**App beenden (Windows):** Das Schließen des Fensters beendet sie nicht; Flipper und Bridge bleiben aktiv. Rechtsklick auf
+das Symbol im Infobereich → **OpenPrintTag PC beenden**. `start.bat --console` zeigt das Log in einer Konsole, dort
+beendet Strg+C die App.
+
+#### Linux
+
+Im Ordner `openprinttag-pc`:
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python run.py          # --window öffnet ein App-Fenster statt eines Browser-Tabs
+```
+
+Später genügt die letzte Zeile; Strg+C beendet die App. Für USB braucht dein Benutzer Zugriff auf den seriellen Port
+(meist über die Gruppe `dialout`).
 
 ### Bluetooth
 
-Bluetooth am Flipper einschalten und den Flipper einmal in Windows koppeln: Einstellungen → Bluetooth und Geräte →
+Bluetooth am Flipper einschalten und den Flipper einmal mit dem Rechner koppeln. Windows: Einstellungen → Bluetooth und Geräte →
 Gerät hinzufügen → Bluetooth → Flipper wählen und die PIN eingeben, die der Flipper anzeigt (die App selbst
 kann keine PIN eingeben). Danach in der App „Bluetooth → Suchen“ und verbinden.
 
@@ -192,11 +232,14 @@ Der Flipper muss nicht am Drucker sein. Diese App mit dem Connect-Server verbind
 
 Dieser Rechner verbindet sich *nach außen* zu Connect (HTTPS-Long-Polling), er kann also hinter jedem Router
 stehen; Connect braucht keinen Zugang nach innen. In der App, Karte **Prusa-Connect-Bridge**: die Modul-Adresse auf
-dem Server (`https://<Server>/api/v1/modules/<Namespace>`) ein API-Token des Servers mit mindestens dem Scope
+dem Server (die Seite der Erweiterung in Connect zeigt sie zum Kopieren an), ein API-Token des Servers mit mindestens dem Scope
 **operate** (Connect → Konto → API-Zugänge) und den **Bridge-Schlüssel** eintragen, ein zweites Geheimnis, das du in
-den Modul-Optionen auf dem Server setzt (`bridge_key`, mindestens 16 Zeichen; ohne ihn ist die Bridge aus). Token und
-Schlüssel bleiben im Arbeitsspeicher und werden nicht mehr angezeigt. Alternativ mit `--bridge-url <Adresse>` starten
-und `OPT_BRIDGE_TOKEN` und `OPT_BRIDGE_KEY` als Umgebungsvariablen übergeben. Erst den Flipper verbinden, dann *Connect diesen Flipper nutzen lassen* anhaken.
+den Modul-Optionen auf dem Server setzt (`bridge_key`, mindestens 16 Zeichen; ohne ihn ist die Bridge aus). Unter
+Windows bleibt die Verknüpfung für den nächsten Start gespeichert, Token und Schlüssel verschlüsselt für dein
+Windows-Konto; **Trennen** löscht sie. Unter Linux wird nichts gespeichert, dort nach jedem Start neu verbinden. Nutzt
+Connect ein eigenes Zertifikat, zeigt die App den Fingerabdruck und fragt, ob sie ihm vertrauen soll. Alternativ mit `--bridge-url <Adresse>` starten
+und `OPT_BRIDGE_TOKEN` und `OPT_BRIDGE_KEY` als Umgebungsvariablen übergeben. Ist *Mit Connect synchron halten* angehakt,
+wird der Flipper geteilt, sobald er verbunden ist, und Tags gehen von selbst an Connect.
 https verwenden: Über http geht das Token unverschlüsselt (die App warnt). Pro Modul ist immer nur ein Flipper
 angebunden; ein am Connect-Server selbst verbundener Flipper wird ersetzt, und eine Bridge, die 30 Sekunden
 schweigt, wird getrennt.
@@ -219,7 +262,11 @@ Materials-Modul.
 
 ### Entwicklung
 
-    .venv\Scripts\python.exe -m pytest tests
+Tests unter Windows (cmd), mit der von `start.bat` angelegten Umgebung:
+
+    "%LOCALAPPDATA%\OpenPrintTagPC\venv\Scripts\python.exe" -m pytest tests
+
+Unter Linux: `.venv/bin/python -m pytest tests`.
 
 UI-Texte stehen in `opt_pc/static/app.js` (`STR`, `LABELS`), Servermeldungen in `opt_pc/i18n.py`
 (der Browser schickt seine Sprache im Header `X-Lang`).
