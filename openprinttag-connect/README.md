@@ -439,6 +439,9 @@ eines lokalen Flippers geprüft.
 Die **Modul-Adresse**, nach der OpenPrintTag PC fragt, lautet `https://<dein Connect-Host>/api/v1/modules/com.github.aux.fynnoverse.openprinttag-connect`.
 Die Seite der Erweiterung zeigt sie unter der Verbindungskarte zum Kopieren an.
 
+Die **Modul-Adresse**, nach der OpenPrintTag PC fragt, lautet `https://<dein Connect-Host>/api/v1/modules/com.github.aux.fynnoverse.openprinttag-connect`.
+Die Seite der Erweiterung zeigt sie unter der Verbindungskarte zum Kopieren an.
+
 ### Docker
 
 - **USB:** `--device /dev/ttyACM0` (Compose: `devices: ["/dev/ttyACM0:/dev/ttyACM0"]`) und
