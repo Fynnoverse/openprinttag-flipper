@@ -38,7 +38,7 @@ const doc = {
     "/bridge/pull": { post: op("bridge-tag-get", "Take the editor's tag", "data, uid and the layout.", "key, the bridge key.") },
     "/links": { get: op("list-links", "Tags linked to Materials spools", "Every link by tag key.") },
     "/links/{key}": {
-      put: { ...op("put-link", "Link a tag to a spool", "The link.", "spool_id, and optionally tag: main, aux and uid of the tag, at most 16 KiB of JSON, kept so the editor can be filled without it. What a later call leaves out stays for the same spool."), parameters: keyParam },
+      put: { ...op("put-link", "Link a tag to a spool", "The link.", "spool_id, and optionally tag: main, aux and uid of the tag, at most 16 KiB of JSON, kept so the editor can be filled without it. main.primary_color must be #rrggbb or #rrggbbaa. What a later call leaves out stays for the same spool."), parameters: keyParam },
       delete: { ...op("delete-link", "Remove a link", "Nothing of note."), parameters: keyParam },
     },
   },

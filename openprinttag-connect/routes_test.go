@@ -108,6 +108,21 @@ func TestLinkKeys(t *testing.T) {
 	if w := call(t, h, "PUT", "/links/uid-ab", big, "user:1"); w.Code != http.StatusBadRequest {
 		t.Fatalf("too large tag: %d", w.Code)
 	}
+	for color, want := range map[string]int{
+		`"#3d3e3d"`:                  http.StatusOK,
+		`"#3D3E3DFF"`:                http.StatusOK,
+		`"url(https://example.com)"`: http.StatusBadRequest,
+		`"#3d3e3d url(//x)"`:         http.StatusBadRequest,
+		`"#3d3e3d\n"`:                http.StatusBadRequest,
+		`"#3d3"`:                     http.StatusBadRequest,
+		`["#3d3e3d"]`:                http.StatusBadRequest,
+		`null`:                       http.StatusBadRequest,
+	} {
+		body := `{"spool_id":3,"tag":{"main":{"primary_color":` + color + `}}}`
+		if w := call(t, h, "PUT", "/links/uid-cd", body, "user:1"); w.Code != want {
+			t.Errorf("PUT primary_color %s: %d, want %d", color, w.Code, want)
+		}
+	}
 	if w := call(t, h, "PUT", "/links/not-a-key", `{"spool_id":3}`, "user:1"); w.Code != http.StatusBadRequest {
 		t.Errorf("PUT an invalid key: %d, want 400", w.Code)
 	}

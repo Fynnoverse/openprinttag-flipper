@@ -485,7 +485,10 @@
     if (full === undefined) return undefined;
     return Math.round((full - Number(aux.consumed_weight ?? 0)) * 10) / 10;
   });
-  const swatch = $derived(typeof main.primary_color === 'string' ? main.primary_color : 'transparent');
+  // Used as a CSS background: anything but a hex colour, such as url(...), must not get there.
+  const swatch = $derived(
+    typeof main.primary_color === 'string' && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(main.primary_color) ? main.primary_color : 'transparent',
+  );
   const missing = $derived(
     (preview?.validation?.warnings ?? [])
       .filter((w) => w.includes('recommended'))
