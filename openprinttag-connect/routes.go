@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -86,6 +87,10 @@ func isLowerHex(s string) bool {
 	}
 	return s != ""
 }
+
+// hexColor is the only form a saved tag's colour may have: the page uses it as
+// a CSS background, where url(...) would load an address.
+var hexColor = regexp.MustCompile("^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")
 
 type job struct {
 	Kind     string    `json:"kind"` // read, write, connect
@@ -916,6 +921,12 @@ func (s *server) routes() http.Handler {
 			if data, err := json.Marshal(body.Tag); err != nil || len(data) > maxSavedTag {
 				return BadRequest.New("the tag data is too large").
 					With(fault.StringParam("reason", fmt.Sprintf("at most %d bytes of tag fields", maxSavedTag)))
+			}
+			if v, ok := body.Tag.Main["primary_color"]; ok {
+				if c, isText := v.(string); !isText || !hexColor.MatchString(c) {
+					return BadRequest.New("the colour is not valid").
+						With(fault.StringParam("reason", "primary_color must be #rrggbb or #rrggbbaa"))
+				}
 			}
 		}
 		s.mu.Lock()

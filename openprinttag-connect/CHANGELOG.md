@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.8
+
+- Security: `PUT /links/{key}` takes `primary_color` only as `#rrggbb` or `#rrggbbaa`, and the page shows nothing else as the colour of a tag. Before, a stored `url(...)` was loaded by the browser of whoever opened that spool's tag.
+
 ## 0.1.7
 
 - While nothing is connected, **Reconnect to …** opens the last Flipper (USB port or Bluetooth address) with one click.

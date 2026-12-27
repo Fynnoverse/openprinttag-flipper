@@ -760,7 +760,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "description": "spool_id, and optionally tag: main, aux and uid of the tag, at most 16 KiB of JSON, kept so the editor can be filled without it. What a later call leaves out stays for the same spool.",
+                "description": "spool_id, and optionally tag: main, aux and uid of the tag, at most 16 KiB of JSON, kept so the editor can be filled without it. main.primary_color must be #rrggbb or #rrggbbaa. What a later call leaves out stays for the same spool.",
                 "additionalProperties": true
               }
             }
