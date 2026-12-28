@@ -15,8 +15,13 @@ spool to the reader. The Flipper is mobile: the reader/writer comes to the spool
 
 ### Installation
 
-There is no prebuilt `.fap`; the app is built with [ufbt](https://pypi.org/project/ufbt/) (`pip install ufbt`).
-Load the Momentum SDK once:
+**In the browser:** plug the Flipper in over USB and open the [web installer](https://fynnoverse.github.io/openprinttag-flipper/) in Chrome, Edge or
+Opera on a computer. It installs the file that fits the firmware, as stable version or release candidate, and offers the
+`.fap` files for download. There are builds for Momentum and for the official firmware; the app is tested on hardware
+with Momentum only.
+
+**Build it yourself** with [ufbt](https://pypi.org/project/ufbt/) (`pip install ufbt`). Load the SDK once, here for Momentum
+(for the official firmware `ufbt update --channel=release`):
 
 ```
 ufbt update --index-url=https://up.momentum-fw.dev/firmware/directory.json --channel=release
@@ -27,7 +32,7 @@ Then, in this folder, either
 - connect the Flipper via USB and run `ufbt launch` (builds, installs and starts the app), **or**
 - run `ufbt` and copy `dist/openprinttag.fap` to the SD card into `apps/NFC/`.
 
-If the Flipper reports an API mismatch after a firmware update, run both steps again.
+If the Flipper reports an API mismatch after a firmware update, install or build the app again.
 
 ### Features
 | Menu | What it does |
@@ -96,8 +101,13 @@ Reader. Der Flipper ist mobil: Der Reader/Writer kommt zur Spule, wo immer sie g
 
 ### Installation
 
-Eine fertige `.fap` gibt es nicht; die App wird mit [ufbt](https://pypi.org/project/ufbt/) gebaut (`pip install ufbt`).
-Einmal das Momentum-SDK laden:
+**Im Browser:** den Flipper per USB anstecken und den [Web-Installer](https://fynnoverse.github.io/openprinttag-flipper/) in Chrome, Edge oder Opera am
+Computer öffnen. Er installiert die Datei, die zur Firmware passt, als stabile Version oder Vorabversion (RC), und bietet
+die `.fap`-Dateien zum Herunterladen an. Es gibt Builds für Momentum und für die offizielle Firmware; auf Hardware getestet
+ist die App nur mit Momentum.
+
+**Selbst bauen** mit [ufbt](https://pypi.org/project/ufbt/) (`pip install ufbt`). Einmal das SDK laden, hier für Momentum
+(für die offizielle Firmware `ufbt update --channel=release`):
 
 ```
 ufbt update --index-url=https://up.momentum-fw.dev/firmware/directory.json --channel=release
@@ -108,7 +118,7 @@ Danach in diesem Ordner entweder
 - den Flipper per USB verbinden und `ufbt launch` ausführen (baut, installiert und startet die App), **oder**
 - `ufbt` ausführen und `dist/openprinttag.fap` auf die SD-Karte nach `apps/NFC/` kopieren.
 
-Meldet der Flipper nach einem Firmware-Update eine nicht passende API, beide Schritte wiederholen.
+Meldet der Flipper nach einem Firmware-Update eine nicht passende API, die App neu installieren oder bauen.
 
 ### Funktionen
 | Menü (EN / DE) | Was es tut |

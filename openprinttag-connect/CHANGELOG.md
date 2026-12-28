@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.9
+
+- The Flipper app can be installed from the browser: <https://fynnoverse.github.io/openprinttag-flipper/> (Chrome, Edge or Opera, USB). The connection card links to it while no Flipper is connected, and the messages for a missing or unsuitable app name it.
+
 ## 0.1.8
 
 - Security: `PUT /links/{key}` takes `primary_color` only as `#rrggbb` or `#rrggbbaa`, and the page shows nothing else as the colour of a tag. Before, a stored `url(...)` was loaded by the browser of whoever opened that spool's tag.

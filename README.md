@@ -38,6 +38,7 @@ wherever you need it.
 | Folder | What it is | Runs on |
 |---|---|---|
 | [`openprinttag/`](openprinttag/) | Flipper Zero app: read, view, edit and write tags directly on the Flipper | Flipper Zero, Momentum firmware |
+| [`openprinttag-installer/`](openprinttag-installer/) | [Web installer](https://fynnoverse.github.io/openprinttag-flipper/) for the Flipper app, published with GitHub Pages | Chrome, Edge, Opera (computer, USB) |
 | [`openprinttag-pc/`](openprinttag-pc/) | PC app with a web interface; the Flipper is the NFC reader/writer over USB or Bluetooth | Windows, Linux (Python 3.10+) |
 | [`openprinttag-connect/`](openprinttag-connect/) | Extension for **Prusa Connect Local**: the tag editor in Connect, linked to the spools of the Materials module | wherever Prusa Connect Local runs (Raspberry Pi, Linux, Windows) – on a local device the Flipper is plugged into or near |
 
@@ -57,8 +58,8 @@ The PC app and the Connect extension both use the Flipper app in its PC mode, so
 
 ### Quick start
 
-1. **Flipper app** – set up `ufbt` for Momentum once, then build and install the app with `ufbt launch` in
-   [`openprinttag/`](openprinttag/) (it lands in `apps/NFC/`). Details: [openprinttag/README.md](openprinttag/README.md).
+1. **Flipper app** – plug the Flipper in over USB and open the [web installer](https://fynnoverse.github.io/openprinttag-flipper/)
+   (the app lands in `apps/NFC/`). Building it yourself and details: [openprinttag/README.md](openprinttag/README.md).
 2. **PC app** – double-click `openprinttag-pc/start.bat` (Windows); the app opens in its own window.
    Linux and details: [openprinttag-pc/README.md](openprinttag-pc/README.md).
 3. **Prusa Connect** – install the extension from the [Plugin Marketplace](https://plugin-marketplace.prusa3d.com/connect/extensions/com.github.aux.fynnoverse.openprinttag-connect)
@@ -122,6 +123,7 @@ wann und wo man es gerade braucht.
 | Ordner | Was es ist | Läuft auf |
 |---|---|---|
 | [`openprinttag/`](openprinttag/) | Flipper-Zero-App: Tags direkt am Flipper lesen, anzeigen, bearbeiten und schreiben | Flipper Zero, Momentum-Firmware |
+| [`openprinttag-installer/`](openprinttag-installer/) | [Web-Installer](https://fynnoverse.github.io/openprinttag-flipper/) für die Flipper-App, veröffentlicht mit GitHub Pages | Chrome, Edge, Opera (Computer, USB) |
 | [`openprinttag-pc/`](openprinttag-pc/) | PC-App mit Weboberfläche; der Flipper dient per USB oder Bluetooth als Lese-/Schreibgerät | Windows, Linux (Python 3.10+) |
 | [`openprinttag-connect/`](openprinttag-connect/) | Erweiterung für **Prusa Connect Local**: der Tag-Editor in Connect, verknüpft mit den Spulen des Materials-Moduls | überall, wo Prusa Connect Local läuft (Raspberry Pi, Linux, Windows) – auf einem lokalen Gerät, an dem der Flipper hängt oder in dessen Nähe er ist |
 
@@ -141,8 +143,8 @@ PC-App und Connect-Erweiterung nutzen die Flipper-App in ihrem PC-Modus – die 
 
 ### Schnellstart
 
-1. **Flipper-App** – `ufbt` einmal für Momentum einrichten, dann die App mit `ufbt launch` in
-   [`openprinttag/`](openprinttag/) bauen und installieren (sie landet in `apps/NFC/`). Details: [openprinttag/README.md](openprinttag/README.md).
+1. **Flipper-App** – den Flipper per USB anstecken und den [Web-Installer](https://fynnoverse.github.io/openprinttag-flipper/)
+   öffnen (die App landet in `apps/NFC/`). Selbst bauen und Details: [openprinttag/README.md](openprinttag/README.md).
 2. **PC-App** – `openprinttag-pc/start.bat` doppelklicken (Windows); die App öffnet sich in einem eigenen Fenster.
    Linux und Details: [openprinttag-pc/README.md](openprinttag-pc/README.md).
 3. **Prusa Connect** – Erweiterung aus dem [Plugin Marketplace](https://plugin-marketplace.prusa3d.com/connect/extensions/com.github.aux.fynnoverse.openprinttag-connect)

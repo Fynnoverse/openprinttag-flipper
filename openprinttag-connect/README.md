@@ -28,7 +28,7 @@ writes OpenPrintTag NFC tags with a **Flipper Zero** attached to the Connect ser
 ### Requirements
 
 1. Flipper Zero with Momentum firmware and the app at `/ext/apps/NFC/openprinttag.fap`
-   (see the [Flipper app](../openprinttag/README.md#installation)).
+   (install it with the [web installer](https://fynnoverse.github.io/openprinttag-flipper/), more in [Flipper app](../openprinttag/README.md#installation)).
 2. Prusa Connect Local, running directly on a machine the Flipper is attached to (release binary or service), or a
    Flipper on another computer through the [bridge](#bridge-a-flipper-on-another-computer). Docker: see [below](#docker).
 
@@ -276,7 +276,7 @@ hängt – per **USB** oder **Bluetooth**, zum Beispiel an einem Raspberry Pi 5 
 ### Voraussetzungen
 
 1. Flipper Zero mit Momentum-Firmware und der App unter `/ext/apps/NFC/openprinttag.fap`
-   (siehe [Flipper-App](../openprinttag/README.md#installation-1)).
+   (mit dem [Web-Installer](https://fynnoverse.github.io/openprinttag-flipper/) installieren, mehr unter [Flipper-App](../openprinttag/README.md#installation-1)).
 2. Prusa Connect Local, direkt auf einem Gerät, an dem der Flipper hängt (Release-Binary oder Dienst), oder ein Flipper
    an einem anderen Rechner über die [Bridge](#bridge-ein-flipper-an-einem-anderen-rechner). Docker siehe [unten](#docker-1).
 

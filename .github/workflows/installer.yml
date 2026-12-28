@@ -1,0 +1,73 @@
+name: Publish the web installer
+# Builds the Flipper app and publishes the installer page to GitHub Pages:
+# https://fynnoverse.github.io/openprinttag-flipper/
+#
+# - "Stable" is the app in `main`, "RC" the app in `rc`. Every run builds both,
+#   because a Pages deployment always replaces the whole page.
+# - The page itself comes from `main` (from `rc` only as long as `main` has none).
+# - The daily run picks up new firmware releases: a .fap only starts on the API
+#   version it was built for. GitHub runs schedules from `main` only and pauses
+#   them after 60 days without activity in the repository.
+# - Needs once, in the repository settings: Pages > Source "GitHub Actions", and
+#   Environments > github-pages > allow the branch `rc` besides `main`.
+# - Independent of the marketplace release, no signing key is used here.
+on:
+  push:
+    branches: [main, rc]
+    paths:
+      - openprinttag/**
+      - openprinttag-installer/**
+      - .github/workflows/installer.yml
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: main
+          path: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: rc
+          path: rc
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13"
+      - run: pip install ufbt==0.2.6
+      - name: Build the app and the page
+        run: |
+          page=main
+          [ -d main/openprinttag-installer ] || page=rc
+          python "$page/openprinttag-installer/build.py" --stable main --rc rc --out site
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@cd2ce8fcbc39b97be8ca5fce6e763baed58fa128 # v5.0.0

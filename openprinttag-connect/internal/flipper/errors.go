@@ -13,7 +13,7 @@ var (
 	ErrTimeout        = errors.New("The Flipper did not answer in time.")
 	ErrFlipperLocked  = errors.New("The Flipper is locked. Unlock it and retry.")
 	ErrAppRunning     = errors.New("Another app is open on the Flipper. Close it (go back to the main screen) and retry.")
-	ErrAppNotFound    = errors.New("The OpenPrintTag app was not found on the Flipper. Install openprinttag.fap and retry.")
+	ErrAppNotFound    = errors.New("The OpenPrintTag app was not found on the Flipper. Install it from https://fynnoverse.github.io/openprinttag-flipper/ and retry.")
 	ErrAppNotPCMode   = errors.New("The app started but did not enter PC mode. Update the OpenPrintTag app on the Flipper.")
 	ErrAppClosed      = errors.New("The OpenPrintTag app closed right after it was started.")
 	ErrNoTag          = errors.New("No tag detected (timeout).")

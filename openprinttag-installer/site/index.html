@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en" data-channel="stable">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OpenPrintTag for Flipper Zero</title>
+    <meta name="description" content="Install the OpenPrintTag app on a Flipper Zero from the browser." />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="main.js"></script>
+  </head>
+  <body>
+    <header>
+      <a class="name" href="https://github.com/Fynnoverse/openprinttag-flipper">OpenPrintTag</a>
+      <div class="languages" role="group" aria-label="Language">
+        <button type="button" data-lang="en">English</button>
+        <button type="button" data-lang="de">Deutsch</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="install">
+        <div class="work">
+          <h1 data-t="title"></h1>
+          <p class="lead" data-t="lead"></p>
+
+          <fieldset id="channels">
+            <legend data-t="version"></legend>
+            <label>
+              <input type="radio" name="channel" value="stable" checked />
+              <span class="swatch stable"></span>
+              <span><b data-t="stable"></b><small id="stable-info"></small></span>
+            </label>
+            <label>
+              <input type="radio" name="channel" value="rc" disabled />
+              <span class="swatch rc"></span>
+              <span><b data-t="rc"></b><small id="rc-info"></small></span>
+            </label>
+          </fieldset>
+
+          <dl id="device" hidden>
+            <div><dt>Flipper</dt><dd id="device-name"></dd></div>
+            <div><dt data-t="firmware"></dt><dd id="device-firmware"></dd></div>
+            <div><dt>App</dt><dd id="device-app"></dd></div>
+          </dl>
+
+          <p id="status" role="status"></p>
+          <div class="actions">
+            <button type="button" id="go" class="primary" disabled></button>
+            <button type="button" id="disconnect" hidden data-t="disconnect"></button>
+          </div>
+        </div>
+
+        <svg id="spool" viewBox="0 0 400 400" aria-hidden="true">
+          <circle class="flange" cx="200" cy="200" r="196" />
+          <circle class="groove" cx="200" cy="200" r="174" />
+          <path id="filament" pathLength="1" />
+          <circle class="hub" cx="200" cy="200" r="70" />
+          <g id="tag">
+            <rect x="166" y="166" width="68" height="68" rx="10" />
+            <path d="M174 222v-38a10 10 0 0 1 10-10h32a10 10 0 0 1 10 10v32a10 10 0 0 1-10 10h-26a8 8 0 0 1-8-8v-26a8 8 0 0 1 8-8h20a8 8 0 0 1 8 8v18a6 6 0 0 1-6 6h-10" />
+          </g>
+          <text id="percent" x="200" y="214" text-anchor="middle"></text>
+        </svg>
+      </section>
+
+      <section class="notes">
+        <div>
+          <h2 data-t="beforeTitle"></h2>
+          <ul>
+            <li data-t="before1"></li>
+            <li data-t="before2"></li>
+            <li data-t="before3"></li>
+          </ul>
+        </div>
+        <div>
+          <h2 data-t="manualTitle"></h2>
+          <p data-t="manual"></p>
+          <table>
+            <thead>
+              <tr><th data-t="firmware"></th><th>API</th><th data-t="download"></th></tr>
+            </thead>
+            <tbody id="files"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer data-t="footer"></footer>
+  </body>
+</html>

@@ -863,6 +863,12 @@
             <Button variant="secondary" disabled={!st?.connected} onclick={() => act(api.disconnect)}>{t('openprinttag.conn.disconnect')}</Button>
           </div>
           {#if st?.status && !st.connected}<p class="text-xs text-muted-foreground">{statusText(st.status)}</p>{/if}
+          {#if !st?.connected}
+            <p class="text-xs text-muted-foreground">
+              {t('openprinttag.conn.appHint')}
+              <a class="underline" href="https://fynnoverse.github.io/openprinttag-flipper/" target="_blank" rel="noreferrer">{t('openprinttag.conn.appLink')}</a>
+            </p>
+          {/if}
           {#if st?.bridge}
             <div class="flex flex-wrap items-center gap-2 text-xs">
               {#if st.bridge.attached}

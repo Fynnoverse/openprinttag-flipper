@@ -48,7 +48,7 @@ a proper release process (e.g. GitHub Actions) and possibly code signing.
 
 ### Getting started
 
-1. Put the app on the Flipper (see the [Flipper app](../openprinttag/README.md#installation)); it is then located at
+1. Put the app on the Flipper with the [web installer](https://fynnoverse.github.io/openprinttag-flipper/) (or see the [Flipper app](../openprinttag/README.md#installation)); it is then located at
    `/ext/apps/NFC/openprinttag.fap`.
 2. **Windows:** double-click `start.bat`. On the first start a Python environment is created (Python 3.10+ required).
    Then the app opens in its own window (Edge/Chrome app mode: no tabs, no address bar), or in the browser if
@@ -183,7 +183,7 @@ Release-Prozess (z. B. GitHub Actions) und möglichst Code-Signatur.
 
 ### Start
 
-1. Die App auf den Flipper bringen (siehe [Flipper-App](../openprinttag/README.md#installation-1)), sie liegt dann unter
+1. Die App mit dem [Web-Installer](https://fynnoverse.github.io/openprinttag-flipper/) auf den Flipper bringen (oder siehe [Flipper-App](../openprinttag/README.md#installation-1)), sie liegt dann unter
    `/ext/apps/NFC/openprinttag.fap`.
 2. **Windows:** `start.bat` doppelklicken. Beim ersten Start wird eine Python-Umgebung angelegt (Python 3.10+ nötig).
    Danach öffnet sich die App in einem eigenen Fenster (Edge/Chrome-App-Modus: ohne Tabs und Adressleiste) oder im

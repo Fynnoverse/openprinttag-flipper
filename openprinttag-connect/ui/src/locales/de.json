@@ -24,6 +24,8 @@
   "openprinttag.bridge.readyText": "Wartet darauf, dass OpenPrintTag PC seinen Flipper freigibt.",
   "openprinttag.bridge.off": "Bridge aus",
   "openprinttag.bridge.offText": "Modul-Option „Bridge-Schlüssel“ (16 Zeichen oder mehr) setzen, um sie einzuschalten.",
+  "openprinttag.conn.appHint": "Fehlt die OpenPrintTag-App auf dem Flipper oder startet sie nach einem Firmware-Update nicht mehr?",
+  "openprinttag.conn.appLink": "Im Browser installieren",
   "openprinttag.conn.bridgeHint": "Flipper an einem anderen Rechner? Dort OpenPrintTag PC starten und mit diesem Modul verbinden (Bridge). Er erscheint hier als bridge:… und funktioniert wie ein lokaler Flipper.",
   "openprinttag.conn.bridgeAddress": "Modul-Adresse für OpenPrintTag PC (Bridge)",
   "openprinttag.conn.copy": "Kopieren",

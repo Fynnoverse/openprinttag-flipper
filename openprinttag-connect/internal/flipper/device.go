@@ -217,7 +217,7 @@ func (d *Device) startError(ctx context.Context, path string, err error) error {
 		return ErrFlipperLocked
 	}
 	if st == StatusErrorAppCantStart {
-		return fmt.Errorf("The OpenPrintTag app could not be started (%s). Check that it is installed and matches the Flipper firmware.", path)
+		return fmt.Errorf("The OpenPrintTag app could not be started (%s). It may not match the Flipper firmware, install it again from https://fynnoverse.github.io/openprinttag-flipper/.", path)
 	}
 	return fmt.Errorf("The OpenPrintTag app could not be started: %w", err)
 }
