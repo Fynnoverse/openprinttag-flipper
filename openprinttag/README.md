@@ -20,7 +20,14 @@ Opera on a computer. It installs the file that fits the firmware, as stable vers
 `.fap` files for download. There are builds for Momentum and for the official firmware; the app is tested on hardware
 with Momentum only.
 
-**Build it yourself** with [ufbt](https://pypi.org/project/ufbt/) (`pip install ufbt`). Load the SDK once, here for Momentum
+**Build it yourself.** Get the files with [Git](https://git-scm.com/downloads) (branches `main` and `rc`: [main README](../README.md#getting-the-files)):
+
+```sh
+git clone https://github.com/Fynnoverse/openprinttag-flipper.git
+cd openprinttag-flipper/openprinttag
+```
+
+To update later, run `git pull` there and build again. Install [ufbt](https://pypi.org/project/ufbt/) (`pip install ufbt`) and load the SDK once, here for Momentum
 (for the official firmware `ufbt update --channel=release`):
 
 ```
@@ -106,7 +113,14 @@ Computer öffnen. Er installiert die Datei, die zur Firmware passt, als stabile 
 die `.fap`-Dateien zum Herunterladen an. Es gibt Builds für Momentum und für die offizielle Firmware; auf Hardware getestet
 ist die App nur mit Momentum.
 
-**Selbst bauen** mit [ufbt](https://pypi.org/project/ufbt/) (`pip install ufbt`). Einmal das SDK laden, hier für Momentum
+**Selbst bauen.** Dateien mit [Git](https://git-scm.com/downloads) holen (Branches `main` und `rc`: [Haupt-README](../README.md#dateien-holen)):
+
+```sh
+git clone https://github.com/Fynnoverse/openprinttag-flipper.git
+cd openprinttag-flipper/openprinttag
+```
+
+Zum Aktualisieren später dort `git pull` ausführen und neu bauen. [ufbt](https://pypi.org/project/ufbt/) installieren (`pip install ufbt`) und einmal das SDK laden, hier für Momentum
 (für die offizielle Firmware `ufbt update --channel=release`):
 
 ```

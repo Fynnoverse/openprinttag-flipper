@@ -56,11 +56,37 @@ The PC app and the Connect extension both use the Flipper app in its PC mode, so
   directions, put a spool on a printer slot, pair the Flipper over Bluetooth from the page (Linux).
 - Bridge: the Flipper at your PC works in Prusa Connect, and the PC app gets the Materials functions of Connect.
 
+### Getting the files
+
+The PC app, and anything you build yourself, needs this repository on your computer. Install [Git](https://git-scm.com/downloads), then
+in a terminal:
+
+```sh
+git clone https://github.com/Fynnoverse/openprinttag-flipper.git
+cd openprinttag-flipper
+```
+
+This creates the folder `openprinttag-flipper` with the branch `main`. To update later, run this in the folder:
+
+```sh
+git pull
+```
+
+**Which branch?**
+
+| Branch | What it is | Switch to it |
+|---|---|---|
+| `main` | the last release; recommended | `git switch main` |
+| `rc` | release candidate: the next version, newer but less tested, may have bugs | `git switch rc` |
+
+Run `git pull` after switching. `git branch --show-current` shows which branch you are on.
+Without Git: **Code → Download ZIP** on GitHub; to update, download it again.
+
 ### Quick start
 
 1. **Flipper app** – plug the Flipper in over USB and open the [web installer](https://fynnoverse.github.io/openprinttag-flipper/)
    (the app lands in `apps/NFC/`). Building it yourself and details: [openprinttag/README.md](openprinttag/README.md).
-2. **PC app** – double-click `openprinttag-pc/start.bat` (Windows); the app opens in its own window.
+2. **PC app** – [get the files](#getting-the-files), then double-click `openprinttag-pc/start.bat` (Windows); the app opens in its own window.
    Linux and details: [openprinttag-pc/README.md](openprinttag-pc/README.md).
 3. **Prusa Connect** – install the extension from the [Plugin Marketplace](https://plugin-marketplace.prusa3d.com/connect/extensions/com.github.aux.fynnoverse.openprinttag-connect)
    (**Install in Connect Local**). The marketplace offers the latest version Prusa has reviewed, which can be older
@@ -141,11 +167,37 @@ PC-App und Connect-Erweiterung nutzen die Flipper-App in ihrem PC-Modus – die 
   Richtungen abgleichen, Spule einem Drucker-Slot zuweisen, Flipper per Bluetooth direkt auf der Seite koppeln (Linux).
 - Bridge: Der Flipper am PC funktioniert in Prusa Connect, und die PC-App bekommt die Materials-Funktionen von Connect.
 
+### Dateien holen
+
+Für die PC-App und alles, was du selbst baust, brauchst du dieses Repository auf deinem Rechner. [Git](https://git-scm.com/downloads)
+installieren, dann in einem Terminal:
+
+```sh
+git clone https://github.com/Fynnoverse/openprinttag-flipper.git
+cd openprinttag-flipper
+```
+
+Das legt den Ordner `openprinttag-flipper` mit dem Branch `main` an. Zum Aktualisieren später in diesem Ordner:
+
+```sh
+git pull
+```
+
+**Welcher Branch?**
+
+| Branch | Was es ist | Dorthin wechseln |
+|---|---|---|
+| `main` | die letzte Veröffentlichung; empfohlen | `git switch main` |
+| `rc` | Vorabversion (Release Candidate): die nächste Version, neuer, aber weniger getestet, kann Fehler haben | `git switch rc` |
+
+Nach dem Wechsel `git pull` ausführen. `git branch --show-current` zeigt, auf welchem Branch du bist.
+Ohne Git: auf GitHub **Code → Download ZIP**; zum Aktualisieren neu herunterladen.
+
 ### Schnellstart
 
 1. **Flipper-App** – den Flipper per USB anstecken und den [Web-Installer](https://fynnoverse.github.io/openprinttag-flipper/)
    öffnen (die App landet in `apps/NFC/`). Selbst bauen und Details: [openprinttag/README.md](openprinttag/README.md).
-2. **PC-App** – `openprinttag-pc/start.bat` doppelklicken (Windows); die App öffnet sich in einem eigenen Fenster.
+2. **PC-App** – [Dateien holen](#dateien-holen), dann `openprinttag-pc/start.bat` doppelklicken (Windows); die App öffnet sich in einem eigenen Fenster.
    Linux und Details: [openprinttag-pc/README.md](openprinttag-pc/README.md).
 3. **Prusa Connect** – Erweiterung aus dem [Plugin Marketplace](https://plugin-marketplace.prusa3d.com/connect/extensions/com.github.aux.fynnoverse.openprinttag-connect)
    installieren (**Install in Connect Local**). Dort gibt es die letzte von Prusa geprüfte Version, sie kann älter sein

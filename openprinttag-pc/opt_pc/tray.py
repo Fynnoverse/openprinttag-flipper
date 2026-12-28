@@ -80,6 +80,13 @@ if ACTIVE:
     user32.LoadImageW.restype = w.HANDLE
     shell32.Shell_NotifyIconW.argtypes = [w.DWORD, ctypes.POINTER(NOTIFYICONDATA)]
     kernel32.GetModuleHandleW.restype = w.HINSTANCE
+    WNDENUMPROC = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, LPARAM)
+    user32.EnumWindows.argtypes = [WNDENUMPROC, LPARAM]
+    user32.IsWindowVisible.argtypes = [w.HWND]
+    user32.IsIconic.argtypes = [w.HWND]
+    user32.ShowWindow.argtypes = [w.HWND, ctypes.c_int]
+    user32.GetWindowTextW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
+    user32.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
 
 
 def _german() -> bool:
@@ -102,6 +109,36 @@ TEXTS = {
 
 def text(key: str) -> str:
     return TEXTS[key][1 if _german() else 0]
+
+
+def focus_window() -> bool:
+    """Bring the open app window (Edge/Chrome app mode, titled like the page) to the front; False if there is none."""
+    if not ACTIVE:
+        return False
+    found = []
+
+    @WNDENUMPROC
+    def check(hwnd, _):
+        title, cls = ctypes.create_unicode_buffer(64), ctypes.create_unicode_buffer(64)
+        user32.GetWindowTextW(hwnd, title, 64)
+        user32.GetClassNameW(hwnd, cls, 64)
+        if title.value == "OpenPrintTag PC" and cls.value.startswith("Chrome_WidgetWin") and user32.IsWindowVisible(hwnd):
+            found.append(hwnd)
+        return True
+
+    user32.EnumWindows(check, 0)
+    if not found:
+        return False
+    if user32.IsIconic(found[0]):
+        user32.ShowWindow(found[0], 9)  # SW_RESTORE
+    user32.SetForegroundWindow(found[0])
+    return True
+
+
+def allow_focus():
+    """Let the running app bring its window to the front: Windows grants that only to the program just started."""
+    if ACTIVE:
+        user32.AllowSetForegroundWindow(w.DWORD(-1))  # ASFW_ANY
 
 
 class Tray:

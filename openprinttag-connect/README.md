@@ -77,16 +77,57 @@ If Connect runs as a systemd service, or for USB and Bluetooth access on Linux, 
 
 #### By hand (newest state)
 
-The GitHub releases contain the source, not a built extension. Copy the release folder (`release/`, made by `./build.sh` or `make release`, see [Building](#building)) to the
-server, then run there:
+> [!WARNING]
+> Installing by hand **bypasses Prusa's review**. What you build from this repository, from `main` as well as from `rc`, is
+> not the package Prusa checked for the marketplace, and nobody at Prusa may have looked at it yet. You install it at your
+> own risk. If you want the reviewed version, use the [marketplace](#from-the-plugin-marketplace-recommended).
+
+The GitHub releases contain the source, not a built extension, so you build it yourself, on the server or on another computer.
+
+**1. Get the source.** You need [Git](https://git-scm.com/downloads) and the tools listed under [Building](#building).
 
 ```sh
-prusa-connect module add github.com/fynnoverse/openprinttag-connect@VERSION -from ./release -approve
+git clone https://github.com/Fynnoverse/openprinttag-flipper.git
+cd openprinttag-flipper/openprinttag-connect
 ```
 
-Replace `VERSION` with the `version` in [`module.yaml`](module.yaml). `-approve` enables the module and grants what it
+**2. Choose the branch.** After cloning you are on `main`.
+
+| Branch | What it is | Switch to it |
+| --- | --- | --- |
+| `main` | the last release; it may still be waiting for Prusa's review | `git switch main` |
+| `rc` | release candidate: the next version, newer but less tested, may have bugs | `git switch rc` |
+
+**3. Build.** This creates the folder `release/`:
+
+```sh
+make release
+```
+
+**4. Install.** If you built on another computer, copy `release/` to the server first, for example with
+`scp -r release USER@SERVER:` (it lands in your home folder there). If Connect runs as a systemd service, use the commands
+in the [next section](#when-connect-runs-as-a-systemd-service) instead. Otherwise run on the server, in the folder that
+contains `release/`:
+
+```sh
+VERSION=$(sed -n 's/^version: *//p' release/module.yaml | tr -d '\r')
+prusa-connect module add github.com/fynnoverse/openprinttag-connect@$VERSION -from ./release -approve
+```
+
+The first line takes the version from `release/module.yaml` (on Windows run both lines in Git Bash). `-approve` enables the module and grants what it
 asks for, including its data directory (it holds `links.json` with the tag↔spool links and the last connection).
-Restart Connect or reload the page; **OpenPrintTag** appears in the sidebar. Every new version installs the same way.
+Restart Connect or reload the page; **OpenPrintTag** appears in the sidebar.
+
+**Updating:** in the folder `openprinttag-connect`, fetch the new state of your branch and build again, then repeat step 4:
+
+```sh
+git pull
+rm -rf release
+make release
+```
+
+If the update changed `CORE_REF` in the [`Makefile`](Makefile), delete the folder `.core/` before building, so that the
+matching Prusa Connect source is fetched.
 
 #### When Connect runs as a systemd service
 
@@ -107,13 +148,15 @@ SupplementaryGroups=dialout bluetooth
 ```
 
 To install by hand, do it as the service user, from the service's working directory (`/var/lib/prusa-connect`); add
-`-config <file>` if the service starts with one:
+`-config <file>` if the service starts with one. Start in the folder that contains `release/`:
 
 ```sh
+VERSION=$(sed -n 's/^version: *//p' release/module.yaml | tr -d '\r')
+sudo rm -rf /tmp/openprinttag-release
 sudo cp -r release /tmp/openprinttag-release
 sudo chown -R prusa-connect: /tmp/openprinttag-release
 cd /var/lib/prusa-connect
-sudo -u prusa-connect ./bin/prusa-connect module add github.com/fynnoverse/openprinttag-connect@VERSION -from /tmp/openprinttag-release -approve
+sudo -u prusa-connect ./bin/prusa-connect module add github.com/fynnoverse/openprinttag-connect@$VERSION -from /tmp/openprinttag-release -approve
 sudo systemctl restart prusa-connect
 ```
 
@@ -198,7 +241,7 @@ The extension's page shows it ready to copy under the connection card.
 
 ### Building
 
-Needs Go ≥ 1.26.11, Node ≥ 22.12 and a checkout of Prusa Connect in `.core/` (the tag is `CORE_REF` in the
+Needs [Go](https://go.dev/dl/) ≥ 1.26.11, [Node](https://nodejs.org/) ≥ 22.12, pnpm (`npm install -g pnpm@11.3.0`), `make` and a checkout of Prusa Connect in `.core/` (the tag is `CORE_REF` in the
 [`Makefile`](Makefile)), because the SDK and the UI library are not published yet:
 
 ```sh
@@ -207,7 +250,14 @@ make check      # Go vet and tests, UI types and build
 make release    # release/ with binaries for linux_arm64, linux_amd64, windows_amd64
 ```
 
-Without `make`: clone `.core` as in the `Makefile`, then run `./build.sh`.
+Without `make` (for example in Git Bash on Windows), the same by hand; the tag after `--branch` is `CORE_REF`:
+
+```sh
+git clone --depth 1 --branch v0.1.0-beta.3 https://github.com/prusa3d/prusa-connect.git .core
+(cd .core/packages/svelte && pnpm install --frozen-lockfile && pnpm run build)
+(cd .core/packages/typescript && pnpm install --frozen-lockfile && pnpm run build)
+sh build.sh
+```
 
 ### Layout
 
@@ -326,17 +376,60 @@ Läuft Connect als systemd-Dienst, oder für den Zugriff auf USB und Bluetooth u
 
 #### Von Hand (neuester Stand)
 
-Die GitHub-Releases enthalten den Quellcode, keine fertig gebaute Erweiterung. Release-Ordner (`release/`, entsteht mit `./build.sh` oder `make release`, siehe [Selbst bauen](#selbst-bauen)) auf
-den Server kopieren, dann dort:
+> [!WARNING]
+> Die Installation von Hand **geht an der Prüfung durch Prusa vorbei**. Was du aus diesem Repository baust, aus `main` genauso
+> wie aus `rc`, ist nicht das Paket, das Prusa für den Marketplace geprüft hat, und womöglich hat es bei Prusa noch niemand
+> angesehen. Du installierst es auf eigenes Risiko. Für die geprüfte Version den
+> [Marketplace](#aus-dem-plugin-marketplace-empfohlen) nehmen.
+
+Die GitHub-Releases enthalten den Quellcode, keine fertig gebaute Erweiterung. Du baust sie also selbst, auf dem Server oder
+auf einem anderen Rechner.
+
+**1. Quellcode holen.** Nötig sind [Git](https://git-scm.com/downloads) und die Werkzeuge unter [Selbst bauen](#selbst-bauen).
 
 ```sh
-prusa-connect module add github.com/fynnoverse/openprinttag-connect@VERSION -from ./release -approve
+git clone https://github.com/Fynnoverse/openprinttag-flipper.git
+cd openprinttag-flipper/openprinttag-connect
 ```
 
-`VERSION` durch die `version` aus [`module.yaml`](module.yaml) ersetzen. `-approve` schaltet das Modul ein und erlaubt
+**2. Branch wählen.** Nach dem Klonen bist du auf `main`.
+
+| Branch | Was es ist | Dorthin wechseln |
+| --- | --- | --- |
+| `main` | die letzte Veröffentlichung; die Prüfung durch Prusa kann noch ausstehen | `git switch main` |
+| `rc` | Vorabversion (Release Candidate): die nächste Version, neuer, aber weniger getestet, kann Fehler haben | `git switch rc` |
+
+**3. Bauen.** Dabei entsteht der Ordner `release/`:
+
+```sh
+make release
+```
+
+**4. Installieren.** Hast du auf einem anderen Rechner gebaut, `release/` zuerst auf den Server kopieren, zum Beispiel mit
+`scp -r release BENUTZER@SERVER:` (landet dort in deinem Home-Ordner). Läuft Connect als systemd-Dienst, stattdessen die
+Befehle im [nächsten Abschnitt](#wenn-connect-als-systemd-dienst-läuft) nehmen. Sonst auf dem Server, in dem Ordner, in dem
+`release/` liegt:
+
+```sh
+VERSION=$(sed -n 's/^version: *//p' release/module.yaml | tr -d '\r')
+prusa-connect module add github.com/fynnoverse/openprinttag-connect@$VERSION -from ./release -approve
+```
+
+Die erste Zeile liest die Version aus `release/module.yaml` (unter Windows beide Zeilen in Git Bash ausführen). `-approve` schaltet das Modul ein und erlaubt
 ihm, was es anfordert, auch sein Datenverzeichnis (dort liegt `links.json` mit den Tag↔Spule-Verknüpfungen und der
 letzten Verbindung). Danach Connect neu starten bzw. die Seite neu laden; **OpenPrintTag** erscheint in der
-Seitenleiste. Jede neue Version wird genauso installiert.
+Seitenleiste.
+
+**Aktualisieren:** im Ordner `openprinttag-connect` den neuen Stand deines Branches holen und neu bauen, dann Schritt 4 wiederholen:
+
+```sh
+git pull
+rm -rf release
+make release
+```
+
+Hat das Update `CORE_REF` im [`Makefile`](Makefile) geändert, vor dem Bauen den Ordner `.core/` löschen, damit der passende
+Quellcode von Prusa Connect geholt wird.
 
 #### Wenn Connect als systemd-Dienst läuft
 
@@ -358,13 +451,15 @@ SupplementaryGroups=dialout bluetooth
 ```
 
 Von Hand installiert wird dann als Dienst-Benutzer aus dem Arbeitsordner des Dienstes (`/var/lib/prusa-connect`);
-startet der Dienst mit `-config <Datei>`, diese Option ergänzen:
+startet der Dienst mit `-config <Datei>`, diese Option ergänzen. In dem Ordner beginnen, in dem `release/` liegt:
 
 ```sh
+VERSION=$(sed -n 's/^version: *//p' release/module.yaml | tr -d '\r')
+sudo rm -rf /tmp/openprinttag-release
 sudo cp -r release /tmp/openprinttag-release
 sudo chown -R prusa-connect: /tmp/openprinttag-release
 cd /var/lib/prusa-connect
-sudo -u prusa-connect ./bin/prusa-connect module add github.com/fynnoverse/openprinttag-connect@VERSION -from /tmp/openprinttag-release -approve
+sudo -u prusa-connect ./bin/prusa-connect module add github.com/fynnoverse/openprinttag-connect@$VERSION -from /tmp/openprinttag-release -approve
 sudo systemctl restart prusa-connect
 ```
 
@@ -453,7 +548,7 @@ Die Seite der Erweiterung zeigt sie unter der Verbindungskarte zum Kopieren an.
 
 ### Selbst bauen
 
-Benötigt Go ≥ 1.26.11, Node ≥ 22.12 und einen Checkout von Prusa Connect unter `.core/` (der Tag steht als
+Benötigt [Go](https://go.dev/dl/) ≥ 1.26.11, [Node](https://nodejs.org/) ≥ 22.12, pnpm (`npm install -g pnpm@11.3.0`), `make` und einen Checkout von Prusa Connect unter `.core/` (der Tag steht als
 `CORE_REF` im [`Makefile`](Makefile)), weil SDK und UI-Bibliothek noch nicht veröffentlicht sind:
 
 ```sh
@@ -462,7 +557,14 @@ make check      # Go vet und Tests, UI-Typen und Build
 make release    # release/ mit Binaries für linux_arm64, linux_amd64, windows_amd64
 ```
 
-Ohne `make`: `.core` wie im `Makefile` klonen, dann `./build.sh`.
+Ohne `make` (zum Beispiel in Git Bash unter Windows) dasselbe von Hand; der Tag hinter `--branch` ist `CORE_REF`:
+
+```sh
+git clone --depth 1 --branch v0.1.0-beta.3 https://github.com/prusa3d/prusa-connect.git .core
+(cd .core/packages/svelte && pnpm install --frozen-lockfile && pnpm run build)
+(cd .core/packages/typescript && pnpm install --frozen-lockfile && pnpm run build)
+sh build.sh
+```
 
 ### Aufbau
 

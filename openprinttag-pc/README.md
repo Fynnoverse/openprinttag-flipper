@@ -50,22 +50,42 @@ a proper release process (e.g. GitHub Actions) and possibly code signing.
 
 1. Put the app on the Flipper with the [web installer](https://fynnoverse.github.io/openprinttag-flipper/) (or see the [Flipper app](../openprinttag/README.md#installation)); it is then located at
    `/ext/apps/NFC/openprinttag.fap`.
-2. **Windows:** double-click `start.bat`. On the first start a Python environment is created (Python 3.10+ required).
+2. Get the files with [Git](https://git-scm.com/downloads) (more, also without Git: [main README](../README.md#getting-the-files)):
+
+   ```sh
+   git clone https://github.com/Fynnoverse/openprinttag-flipper.git
+   cd openprinttag-flipper/openprinttag-pc
+   ```
+
+3. **Windows:** double-click `start.bat` in the folder `openprinttag-pc`. On the first start a Python environment is created (Python 3.10+ required).
    Then the app opens in its own window (Edge/Chrome app mode: no tabs, no address bar), or in the browser if
    neither is installed. **Linux:** see [below](#linux).
-3. On the left choose the USB port or Bluetooth device, then **Connect**. The app starts on the Flipper
+4. On the left choose the USB port or Bluetooth device, then **Connect**. The app starts on the Flipper
    by itself ("OpenPrintTag PC mode"). Close qFlipper/lab.flipper.net first and keep the Flipper unlocked.
    Next time **Reconnect to …** takes the last device with one click; with **Connect automatically** the page does
    that by itself when it is opened.
-4. **Read tag**, hold the tag to the back of the Flipper, edit the fields, **Write to tag**.
+5. **Read tag**, hold the tag to the back of the Flipper, edit the fields, **Write to tag**.
 
 **Desktop shortcut:** run `create-shortcut.bat` once. The shortcut "OpenPrintTag PC" starts the app without a
-console window. The first start (environment setup) is shown in a console. Clicking it again while the app runs just
-opens the window again.
+console window. The first start (environment setup) is shown in a console. The app runs only once:
+starting it again brings the open window to the front (Windows), or opens it again if it was closed.
 
 **Stopping the app (Windows):** closing the window does not stop it; the Flipper and the bridge stay active. Right-click
 the icon in the notification area → **Quit OpenPrintTag PC**. `start.bat --console` shows the log in a console, where
 Ctrl+C stops the app.
+
+#### Updating
+
+Quit the app, then run in the folder `openprinttag-flipper`:
+
+```sh
+git pull
+```
+
+Start the app again. `git switch rc` changes to the release candidate (newer, less tested), `git switch main` back to the
+last release; run `git pull` after switching. If the app does not start after an update, install its packages again, in the
+folder `openprinttag-pc`: on Windows (cmd) `"%LOCALAPPDATA%\OpenPrintTagPC\venv\Scripts\python.exe" -m pip install -r requirements.txt`,
+on Linux `.venv/bin/pip install -r requirements.txt`.
 
 #### Linux
 
@@ -185,22 +205,42 @@ Release-Prozess (z. B. GitHub Actions) und möglichst Code-Signatur.
 
 1. Die App mit dem [Web-Installer](https://fynnoverse.github.io/openprinttag-flipper/) auf den Flipper bringen (oder siehe [Flipper-App](../openprinttag/README.md#installation-1)), sie liegt dann unter
    `/ext/apps/NFC/openprinttag.fap`.
-2. **Windows:** `start.bat` doppelklicken. Beim ersten Start wird eine Python-Umgebung angelegt (Python 3.10+ nötig).
+2. Dateien mit [Git](https://git-scm.com/downloads) holen (mehr dazu, auch ohne Git: [Haupt-README](../README.md#dateien-holen)):
+
+   ```sh
+   git clone https://github.com/Fynnoverse/openprinttag-flipper.git
+   cd openprinttag-flipper/openprinttag-pc
+   ```
+
+3. **Windows:** `start.bat` im Ordner `openprinttag-pc` doppelklicken. Beim ersten Start wird eine Python-Umgebung angelegt (Python 3.10+ nötig).
    Danach öffnet sich die App in einem eigenen Fenster (Edge/Chrome-App-Modus: ohne Tabs und Adressleiste) oder im
    Browser, wenn beide fehlen. **Linux:** siehe [unten](#linux-1).
-3. Links USB-Port oder Bluetooth-Gerät wählen, **Verbinden**. Die App startet auf dem Flipper
+4. Links USB-Port oder Bluetooth-Gerät wählen, **Verbinden**. Die App startet auf dem Flipper
    von selbst („OpenPrintTag PC mode“). qFlipper/lab.flipper.net vorher schließen, Flipper entsperrt lassen.
    Beim nächsten Mal nimmt **Erneut mit … verbinden** das letzte Gerät mit einem Klick; mit **Automatisch verbinden**
    macht die Seite das beim Öffnen von selbst.
-4. **Tag lesen**, Tag an die Rückseite des Flippers halten, Felder bearbeiten, **Auf Tag schreiben**.
+5. **Tag lesen**, Tag an die Rückseite des Flippers halten, Felder bearbeiten, **Auf Tag schreiben**.
 
 **Desktop-Verknüpfung:** einmal `create-shortcut.bat` ausführen. Die Verknüpfung „OpenPrintTag PC“ startet die App
-ohne Konsolenfenster. Der erste Start (Einrichtung der Umgebung) wird in einer Konsole angezeigt. Erneutes Anklicken,
-während die App läuft, öffnet nur das Fenster wieder.
+ohne Konsolenfenster. Der erste Start (Einrichtung der Umgebung) wird in einer Konsole angezeigt. Die App läuft nur einmal:
+Ein weiterer Start holt das offene Fenster nach vorn (Windows) oder öffnet es wieder, wenn es geschlossen war.
 
 **App beenden (Windows):** Das Schließen des Fensters beendet sie nicht; Flipper und Bridge bleiben aktiv. Rechtsklick auf
 das Symbol im Infobereich → **OpenPrintTag PC beenden**. `start.bat --console` zeigt das Log in einer Konsole, dort
 beendet Strg+C die App.
+
+#### Aktualisieren
+
+App beenden, dann im Ordner `openprinttag-flipper`:
+
+```sh
+git pull
+```
+
+App wieder starten. `git switch rc` wechselt zur Vorabversion (neuer, weniger getestet), `git switch main` zurück zur letzten
+Veröffentlichung; nach dem Wechsel `git pull` ausführen. Startet die App nach einem Update nicht, ihre Pakete neu installieren,
+im Ordner `openprinttag-pc`: unter Windows (cmd) `"%LOCALAPPDATA%\OpenPrintTagPC\venv\Scripts\python.exe" -m pip install -r requirements.txt`,
+unter Linux `.venv/bin/pip install -r requirements.txt`.
 
 #### Linux
 

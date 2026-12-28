@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import http.client
 import json
 import logging
 import os
+import socket
 import sys
+import threading
 import time
 import webbrowser
 from pathlib import Path
@@ -482,7 +485,12 @@ class Window:
     def __init__(self):
         self.pages = 0  # open /api/alive connections
         self.bye_at: float | None = None  # when the last one broke
+        self.seen = False  # a page has connected since the window was opened
         self.on_closed = None  # called once when the window was closed
+
+    def closed(self) -> bool:
+        """A page was open and is gone (not: none has loaded yet)."""
+        return self.pages == 0 and self.seen
 
 
 WINDOW = Window()
@@ -497,6 +505,7 @@ async def api_alive(request):
     resp = web.StreamResponse(headers={"Content-Type": "text/event-stream", "Cache-Control": "no-cache"})
     await resp.prepare(request)
     WINDOW.pages += 1
+    WINDOW.seen = True
     WINDOW.bye_at = None
     try:
         while True:
@@ -540,6 +549,7 @@ def make_app() -> web.Application:
     r = app.router
     r.add_get("/api/status", api_status)
     r.add_get("/api/alive", api_alive)
+    r.add_post("/api/show", api_show)
     r.add_get("/api/schema", api_schema)
     r.add_get("/api/ports", api_ports)
     r.add_get("/api/ble/scan", api_ble_scan)
@@ -587,11 +597,52 @@ def _app_window(url: str) -> bool:
     return False
 
 
-def _already_running(port: int) -> bool:
-    import socket
-    with socket.socket() as s:
-        s.settimeout(0.5)
-        return s.connect_ex(("127.0.0.1", port)) == 0
+class Opener:
+    """Opens the app's window, but only one: a window that is already open comes to the front instead."""
+
+    STARTING = 5.0  # seconds a just started browser gets until its window can be found
+
+    def __init__(self, url: str):
+        self.url = url
+        self._lock = threading.Lock()  # called from the server and from the tray's thread
+        self._opened_at: float | None = None
+
+    def show(self, window: bool):
+        with self._lock:
+            if tray_mod.focus_window():
+                return
+            if self._opened_at is not None and time.monotonic() - self._opened_at < self.STARTING and not WINDOW.closed():
+                return  # a double click: the window is on its way
+            self._opened_at = time.monotonic()
+            WINDOW.seen = False
+            # The address carries the build of the page files: after an update the browser cannot
+            # show an old copy of the page from its cache, it is a different address.
+            page = f"{self.url}?v={_build()}"
+            if not (window and _app_window(page)):
+                webbrowser.open(page)
+
+
+OPENER = web.AppKey("opener", Opener)
+
+
+async def api_show(request):
+    """A second start of the app asks the running one to show its window."""
+    body = await request.json()
+    await asyncio.to_thread(request.app[OPENER].show, bool(body.get("window")))
+    return ok()
+
+
+def _show_running(port: int, window: bool) -> bool:
+    """Ask the app that already runs on this port to show its window."""
+    tray_mod.allow_focus()
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    try:
+        conn.request("POST", "/api/show", json.dumps({"window": window}), {"Content-Type": "application/json"})
+        return conn.getresponse().status == 200
+    except (OSError, http.client.HTTPException):
+        return False
+    finally:
+        conn.close()
 
 
 def main():
@@ -617,22 +668,23 @@ def main():
             bridge_store.clear()
     url = f"http://127.0.0.1:{a.port}/"
 
-    def show_window():
-        # The address carries the build of the page files: after an update the browser cannot
-        # show an old copy of the page from its cache, it is a different address.
-        page = f"{url}?v={_build()}"
-        if not (a.window and _app_window(page)):
-            webbrowser.open(page)
+    opener = Opener(url)
 
-    if _already_running(a.port):  # second launch: just show the running app again
-        if not a.no_browser:
-            show_window()
+    def show_window():
+        opener.show(a.window)
+
+    try:
+        # Taken before the window opens, so that two starts at once cannot both become the server.
+        sock = socket.create_server(("127.0.0.1", a.port))
+    except OSError:  # second launch: just show the running app again
+        if not a.no_browser and not _show_running(a.port, a.window):
+            show_window()  # an older version is still running
         return
     if not a.no_browser:
-        asyncio.get_event_loop_policy()
         show_window()
     print(f"OpenPrintTag PC läuft auf {url}  (Strg+C beendet)")
     app = make_app()
+    app[OPENER] = opener
 
     def quit_app():  # from the tray's thread: stop the server the way Ctrl+C does
         def stop():
@@ -643,7 +695,7 @@ def main():
     if tray.start():
         WINDOW.on_closed = lambda: tray.notify(tray_mod.text("closed_title"), tray_mod.text("closed_text"))
     try:
-        web.run_app(app, host="127.0.0.1", port=a.port, print=None)
+        web.run_app(app, sock=sock, print=None)
     finally:
         tray.stop()
 
