@@ -275,31 +275,6 @@ Note: Materials spools a printer read from a tag carry the tag's `instance_uuid`
 their own UUID, so this extension keeps the tag → spool mapping itself (`links.json`) and never writes a
 spool UUID to a tag as `instance_uuid`.
 
-### Publishing to the Plugin Marketplace
-
-Releases are published only through GitHub Actions (`.github/workflows/release.yml` in the repository):
-Prusa's builder builds the extension from source, signs it and uploads it. A version appears in the marketplace only
-after Prusa has reviewed it. One-time setup:
-
-1. Repository `Fynnoverse/openprinttag-flipper` must be **public**.
-2. Repository settings → Environments → create `release`, allow only `main` under *Deployment branches* (ideally with
-   required reviewers). Store the secret `PRUSA_CONNECT_EXTENSION_SIGNING_KEY` there with the contents of
-   `private_key.pem` (its public key is registered in the marketplace under *Signing keys*).
-3. Marketplace → *Trusted publishing*: extension id `com.github.aux.fynnoverse.openprinttag-connect`,
-   repository `Fynnoverse/openprinttag-flipper`, workflow `release.yml`, environment `release`.
-
-New version, always through the branch `rc` (release candidate):
-
-1. In `rc`: raise `version` in `module.yaml` and add the section `## <version>` to `CHANGELOG.md`. Every push to `rc`
-   and every pull request to `main` checks this and builds the extension as a trial (`.github/workflows/rc.yml`), but
-   publishes nothing.
-2. Open a pull request from `rc` to `main` and merge it. Only this publishes: the merge starts `release.yml`, which
-   publishes the extension to the marketplace and then creates the tag `v<version>` with a GitHub release (notes from
-   the changelog). The version must be a plain `x.y.z`: one with `-` (e.g. `x.y.z-rc.1`) is refused, because Prusa
-   Connect's SDK knows no pre-release version and refuses a module that reports one.
-3. No other branch can publish: the environment `release` allows only `main`. Make the check `only-from-rc` required in
-   the branch rules for `main`, then `main` accepts pull requests from `rc` only.
-
 ---
 
 ## Deutsch
@@ -582,30 +557,3 @@ Hinweis: Materials-Spulen, die ein Drucker selbst von einem Tag gelesen hat, tra
 `instance_uuid` des Tags. Manuell angelegte Spulen bekommen eine eigene UUID; deshalb führt
 diese Erweiterung die Zuordnung Tag → Spule selbst (`links.json`) und schreibt nie eine
 Spulen-UUID als `instance_uuid` auf einen Tag.
-
-### Veröffentlichen im Plugin Marketplace
-
-Veröffentlicht wird nur über GitHub Actions (`.github/workflows/release.yml` im Repository): Prusas Builder
-baut die Erweiterung aus dem Quellcode, signiert sie und lädt sie hoch. Im Marketplace erscheint eine Version erst, wenn
-Prusa sie geprüft hat. Einmalig einrichten:
-
-1. Repository `Fynnoverse/openprinttag-flipper` muss **öffentlich** sein.
-2. Repository-Einstellungen → Environments → `release` anlegen, unter *Deployment branches* nur `main` zulassen (am besten mit
-   Pflicht-Freigabe). Darin das Secret `PRUSA_CONNECT_EXTENSION_SIGNING_KEY` mit dem Inhalt der
-   `private_key.pem` (der öffentliche Schlüssel steht im Marketplace unter *Signing keys*).
-3. Marketplace → *Trusted publishing*: Erweiterungs-ID `com.github.aux.fynnoverse.openprinttag-connect`,
-   Repository `Fynnoverse/openprinttag-flipper`, Workflow `release.yml`, Environment `release`.
-
-Neue Version, immer über den Branch `rc` (Release Candidate):
-
-1. In `rc`: `version` in `module.yaml` erhöhen und den Abschnitt `## <version>` im `CHANGELOG.md` ergänzen.
-   Jeder Push auf `rc` und jeder Pull Request nach `main` prüft das und baut die Erweiterung probeweise
-   (`.github/workflows/rc.yml`), veröffentlicht aber nichts.
-2. Pull Request von `rc` nach `main` öffnen und mergen. Nur so wird veröffentlicht: der Merge startet
-   `release.yml`, das die Erweiterung im Marketplace veröffentlicht und danach den Tag `v<version>` samt
-   GitHub-Release (Notizen aus dem CHANGELOG) anlegt. Die Version muss ein schlichtes `x.y.z` sein: eine
-   Version mit `-` (z. B. `x.y.z-rc.1`) wird abgelehnt, weil das SDK von Prusa Connect keine Pre-Release-Version
-   kennt und ein Modul, das eine meldet, abweist.
-3. Kein anderer Branch kann veröffentlichen: die Umgebung `release` lässt nur `main` zu. In den
-   Branch-Regeln für `main` den Check `only-from-rc` als Pflicht setzen, dann nimmt `main` nur Pull Requests
-   von `rc` an.
